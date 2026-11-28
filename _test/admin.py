@@ -790,7 +790,7 @@ with sync_playwright() as p:
         p2.add_init_script(f"try {{ localStorage.setItem('admin-son-hareket', String(Date.now() - {dk} * 60000)); }} catch (e) {{}}")
         p2.goto(BASE + 'admin.html', wait_until='domcontentloaded'); p2.wait_for_timeout(1000)
         if acik: kontrol(p2.is_visible('#appDiv') and not e2, 'Otomatik çıkış: 5 dakikalık aradan sonra panel açık kalıyor', e2)
-        else: kontrol(not p2.is_visible('#appDiv') and '30 dakika işlem yapılmadığı' in p2.inner_text('#loginErr') and not e2, 'Otomatik çıkış: 30 dakikadan uzun hareketsizlikte oturum kapanıyor, giriş ekranında nedeni yazıyor', e2)
+        else: kontrol(not p2.is_visible('#appDiv') and 'oturumunuz kapatıldı' in p2.inner_text('#loginErr') and 'dakika' not in p2.inner_text('#loginErr') and not e2, 'Otomatik çıkış: 30 dakikadan uzun hareketsizlikte oturum kapanıyor, giriş ekranında süre vermeden kısa not', e2)
         p2.close()
     b.close()
 

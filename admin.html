@@ -241,7 +241,7 @@ async function hareketsizlikKontrol() {
   const son = sonHareket();
   if (son && Date.now() - son > HAREKETSIZ_SURE) {
     await cikisYap();
-    const e = document.getElementById('loginErr'); e.textContent = '30 dakika işlem yapılmadığı için güvenlik amacıyla çıkış yapıldı. Lütfen yeniden giriş yapın.'; e.style.display = 'block';
+    const e = document.getElementById('loginErr'); e.textContent = 'Güvenlik için oturumunuz kapatıldı. Lütfen yeniden giriş yapın.'; e.style.display = 'block';
   }
 }
 ['pointerdown', 'keydown', 'scroll', 'touchstart'].forEach(o => addEventListener(o, () => hareketKaydet(false), { passive: true, capture: true }));
@@ -256,7 +256,7 @@ window.onload = async () => {
     const son = sonHareket();
     if (son && Date.now() - son > HAREKETSIZ_SURE) {
       await sb.auth.signOut();
-      const e = document.getElementById('loginErr'); e.textContent = '30 dakika işlem yapılmadığı için güvenlik amacıyla çıkış yapıldı. Lütfen yeniden giriş yapın.'; e.style.display = 'block';
+      const e = document.getElementById('loginErr'); e.textContent = 'Güvenlik için oturumunuz kapatıldı. Lütfen yeniden giriş yapın.'; e.style.display = 'block';
       return;
     }
     hareketKaydet(true); paneliAc();
