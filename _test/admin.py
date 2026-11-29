@@ -166,7 +166,10 @@ with sync_playwright() as p:
             'Grup formu: işaretlenen rehber yeni gruba atanıyor ve listede adı görünüyor', str(rk)[:120])
     kontrol(pg.locator('.kafile-item').count() == 1 and kod in pg.inner_text('#sayfa-kafile') and pg.inner_text('.kafile-item .abone-sayisi') == '0', 'Kafile: listede görünüyor (bildirim açık telefon sayısıyla)')
     href = pg.locator('.kafile-item a', has_text='Misafirlere linki gönder').get_attribute('href') or ''
-    kontrol('kafile%2F%23' + kod in href, 'Kafile: "Misafirlere linki gönder" bağlantısı kodlu uygulama adresini içeriyor')
+    from urllib.parse import unquote
+    _m = unquote(href.split('text=', 1)[-1])
+    kontrol('kafile%2F%23' + kod in href and 'Ana ekrana ekle' in _m and 'internet varken bir kez açın' in _m and 'kurabilirsiniz' not in _m,
+            'Kafile: "Misafirlere linki gönder" mesajı kodlu adresi, ana ekrana ekleme ve "yola çıkmadan internet varken açın" notunu içeriyor')
     pg.evaluate("window.__islem = []")
     pg.locator('.kafile-item').get_by_role('button', name='Düzenle').click(); pg.wait_for_timeout(300)
     kontrol(pg.locator('#k_program .prog-satir').count() == 2 and pg.input_value('#k_rehber_ad') == "Ali O'Hoca" and pg.input_value('#k_tur_turu') == 'kultur' and pg.input_value('#k_acil_tel') == '112', 'Kafile: düzenleme formu kayıtlı bilgilerle açılıyor')
