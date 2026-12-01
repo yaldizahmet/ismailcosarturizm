@@ -173,6 +173,7 @@ details.tum[open] summary::after{content:'▴'}
 .kible{background:var(--navy);color:#fff;border-radius:16px;padding:16px 18px;display:flex;align-items:center;gap:18px}
 .kible .pusula{width:110px;height:110px;flex:none}
 .kible .pusula svg{transition:transform .15s linear}
+.bilet-qr svg{display:block;width:100%;height:auto}
 .kible-yazi{display:flex;flex-direction:column;gap:6px;font-size:14px;line-height:1.45}
 .kible-yazi .etiket{font-size:13px;letter-spacing:1.5px;font-weight:700;color:var(--goldl)}
 .kible-yazi button{display:block;margin-top:10px;align-self:flex-start;height:42px;border-radius:10px;border:0;background:var(--gold);color:var(--navy);font-weight:700;padding:0 14px}
@@ -234,6 +235,7 @@ details.tum[open] summary::after{content:'▴'}
 .gunun-soru{background:#fff;border:1.5px solid var(--gold);border-radius:18px;padding:14px 18px;display:flex;flex-direction:column;gap:8px;text-align:left;width:100%;font:inherit;color:var(--yazi);cursor:pointer}
 .ad-kutu{width:100%;min-height:52px;border:1.5px solid var(--cizgi);border-radius:12px;padding:0 14px;font:inherit;font-size:17px;background:#fff;color:var(--yazi)}
 </style>
+<script src="qr.js"></script>
 </head>
 <body>
 
@@ -492,7 +494,7 @@ details.tum[open] summary::after{content:'▴'}
       }
       S.veri = v; S.cevrimdisi = false; S.guncelleme = Date.now();
       yaz('kafile-veri-' + S.kod, { veri: v, zaman: S.guncelleme });
-      ciz(); yarismaYukle();
+      ciz(); yarismaYukle(); biletYenile();
     }).catch(function () {
       S.cevrimdisi = true;
       if (!sessiz) bildir('İnternet bağlantısı yok; son kaydedilen bilgiler gösteriliyor.');
@@ -519,11 +521,100 @@ details.tum[open] summary::after{content:'▴'}
       uygulamaGoster();
     }).catch(function () { btn.disabled = false; girisGoster('Bağlantı kurulamadı. İnternetinizi kontrol edip tekrar deneyin.'); });
   });
-  function uygulamaGoster() { $('giris').hidden = true; $('uygulama').hidden = false; ciz(); window.scrollTo(0, 0); bildirimDurumu(); konumOtoYenile(); yarismaYukle(); }
+  function uygulamaGoster() { $('giris').hidden = true; $('uygulama').hidden = false; ciz(); window.scrollTo(0, 0); bildirimDurumu(); konumOtoYenile(); yarismaYukle(); biletYenile(); }
   function kafiledenCik() {
     if (!confirm('Bu telefondan gruptan çıkılsın mı? Tekrar girmek için kodu yeniden girmeniz gerekir.')) return;
     bildirimKapat(true);
+    sil('kafile-kisi-' + S.kod); sil('kafile-bilet-' + S.kod);
     sil('kafile-veri-' + S.kod); sil('kafile-kod'); S.kod = ''; S.veri = null; $('kodKutu').value = ''; girisGoster();
+  }
+
+  // ── Biletlerim: kişisel linkle (#KOD~erisim) gelen kişilerin biletleri ──
+  // Grup kodu tek başına bilet göstermez; erişim kodları yalnızca bu telefonda saklanır. Bir telefonda birden çok kişi olabilir (eşler).
+  function kisiler() { var l = oku('kafile-kisi-' + S.kod, []); return Array.isArray(l) ? l : []; }
+  function kisiEkle(kod, erisim) {
+    var l = oku('kafile-kisi-' + kod, []); if (!Array.isArray(l)) l = [];
+    if (l.indexOf(erisim) < 0) { l.push(erisim); if (l.length > 10) l = l.slice(-10); yaz('kafile-kisi-' + kod, l); }
+    S.yeniKisi = erisim;
+  }
+  function biletKayit() { var k = oku('kafile-bilet-' + S.kod, null); return k && Array.isArray(k.liste) ? k : null; }
+  function biletYenile() {
+    var l = kisiler(); if (!S.kod || !l.length) return Promise.resolve();
+    return rpc('biletlerim', { p_kod: S.kod, p_erisim: l }).then(function (r) {
+      if (!Array.isArray(r)) return;
+      yaz('kafile-bilet-' + S.kod, { liste: r, zaman: Date.now() });
+      var gecerli = r.map(function (x) { return x.erisim; });
+      var kalan = l.filter(function (e) { return gecerli.indexOf(e) >= 0; });
+      if (kalan.length !== l.length) yaz('kafile-kisi-' + S.kod, kalan); // gruptan çıkarılan kişinin kodu
+      if (S.yeniKisi) { var y = r.filter(function (x) { return x.erisim === S.yeniKisi; })[0]; S.yeniKisi = null; if (y) bildir('Kişisel bağlantınız eklendi: ' + y.ad); }
+      if (S.sekme === 'bugun' || S.sekme === 'biletler') ciz();
+    }).catch(function () {});
+  }
+  function tumBiletler() {
+    var k = biletKayit(), d = [];
+    if (k) k.liste.forEach(function (x) { (x.biletler || []).forEach(function (b) { d.push({ ad: x.ad, b: b }); }); });
+    return d;
+  }
+  function biletKarti() {
+    if (!kisiler().length) return '<button type="button" class="kart bilet-kart" id="biletKarti" data-sekme="biletler" style="display:flex;flex-direction:row;align-items:center;gap:14px;width:100%;text-align:left;cursor:pointer;font:inherit;color:inherit;padding-top:12px;padding-bottom:12px">' +
+      '<span style="font-size:24px;line-height:1">🎫</span><span style="flex:1;min-width:0;font-size:15px;font-weight:600">Biletlerim <span style="font-weight:400;color:var(--yazi2)">· giriş yapın</span></span><span style="color:var(--gold);font-weight:700;font-size:20px">›</span></button>';
+    var d = tumBiletler(), bugun = simdi().tarih;
+    var siradaki = d.filter(function (x) { return !x.b.tarih || gunSayisi(bugun, x.b.tarih) >= 0; })[0];
+    var alt = !d.length ? 'Biletleriniz eklenince burada görünecek.'
+      : siradaki ? esc(siradaki.b.baslik || 'Bilet') + (siradaki.b.tarih ? ' · ' + esc(gunEtiketi(siradaki.b.tarih, bugun)) : '') + (siradaki.b.saat ? ' ' + esc(siradaki.b.saat) : '')
+      : d.length + ' bilet';
+    return '<button type="button" class="kart bilet-kart" id="biletKarti" data-sekme="biletler" style="display:flex;flex-direction:row;align-items:center;gap:14px;width:100%;text-align:left;cursor:pointer;font:inherit;color:inherit">' +
+      '<span style="font-size:30px;line-height:1">🎫</span><span style="flex:1;min-width:0"><span class="kart-etiket" style="display:block;margin-bottom:2px">Biletlerim</span><span style="font-size:15px;font-weight:600">' + alt + '</span></span>' +
+      '<span style="color:var(--gold);font-weight:700;font-size:20px">›</span></button>';
+  }
+  function qrSvg(metin) {
+    if (!metin || typeof qrcode !== 'function') return '';
+    try { var q = qrcode(0, 'M'); q.addData(metin, 'Byte'); q.make(); return q.createSvgTag({ cellSize: 8, margin: 2, scalable: true }); } catch (e) { return ''; }
+  }
+  function girisFormu(ek) {
+    return '<form class="kart" id="misafirGiris" autocomplete="off"' + (ek ? '' : '') + '>' +
+      '<div class="kart-etiket">' + (ek ? 'Başka bir kişi ekle (eşiniz vb.)' : 'Giriş yapın') + '</div>' +
+      '<p style="margin:0;font-size:14px;color:var(--yazi2);line-height:1.5">Kullanıcı adınız ve şifreniz rehberinizin size gönderdiği mesajda yazar.</p>' +
+      '<label style="font-size:14px;font-weight:600">Kullanıcı adı<input id="grKullanici" autocapitalize="none" autocorrect="off" spellcheck="false" inputmode="text" style="display:block;width:100%;box-sizing:border-box;margin-top:4px;height:48px;border:1.5px solid var(--cizgi);border-radius:10px;padding:0 12px;font:inherit;font-size:17px"></label>' +
+      '<label style="font-size:14px;font-weight:600">Şifre<input id="grSifre" type="password" autocapitalize="none" autocorrect="off" spellcheck="false" style="display:block;width:100%;box-sizing:border-box;margin-top:4px;height:48px;border:1.5px solid var(--cizgi);border-radius:10px;padding:0 12px;font:inherit;font-size:17px"></label>' +
+      '<p id="grHata" role="alert" style="margin:0;color:#b42318;font-size:14px" hidden></p>' +
+      '<button type="submit" class="btn-dolu" id="grGiris" style="height:48px;border:0;border-radius:12px;background:var(--gold);color:var(--navy);font-weight:700;font-size:16px">Giriş yap</button></form>';
+  }
+  document.addEventListener('submit', function (e) {
+    if (!e.target || e.target.id !== 'misafirGiris') return;
+    e.preventDefault();
+    var ku = $('grKullanici').value.trim().toLowerCase(), si = $('grSifre').value.trim(), h = $('grHata'), btn = $('grGiris');
+    var goster = function (m) { h.textContent = m; h.hidden = false; };
+    if (!ku || !si) { goster('Kullanıcı adı ve şifreyi yazın.'); return; }
+    btn.disabled = true; h.hidden = true;
+    rpc('misafir_giris', { p_kod: S.kod, p_kullanici: ku, p_sifre: si }).then(function (r) {
+      btn.disabled = false;
+      if (r && r.erisim) { kisiEkle(S.kod, r.erisim); S.sekme = 'biletler'; return biletYenile().then(function () { ciz(); window.scrollTo(0, 0); }); }
+      goster(r && r.hata === 'bekle' ? 'Çok fazla deneme yapıldı. Biraz bekleyip tekrar deneyin ya da rehberinize sorun.' : 'Kullanıcı adı ya da şifre hatalı. Rehberinizin mesajındaki gibi yazın.');
+    }).catch(function () { btn.disabled = false; goster('Bağlantı kurulamadı. İnternetinizi kontrol edip tekrar deneyin.'); });
+  });
+  function biletlerEkrani() {
+    var k = biletKayit(), l = kisiler(), bugun = simdi().tarih;
+    var h = '<header class="bas"><button type="button" class="geri" data-sekme="bugun">← Bugün</button><h1>Biletlerim</h1><div class="bas-alt">Gişede QR kodu okutun · parlaklığı artırın</div></header><div class="icerik">' + cevrimdisiSerit();
+    if (!l.length) return h + girisFormu(false) + '</div>';
+    if (!k) return h + '<p class="bos">Biletler yükleniyor… İnternet yoksa bağlantı gelince görünür.</p></div>';
+    k.liste.forEach(function (x) {
+      h += '<section class="bilet-kisi" style="margin-bottom:22px"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin:0 2px 8px"><h2 style="margin:0;font-size:19px">' + esc(x.ad) + '</h2>' +
+        (x.cocuk ? '<span style="font-size:13px;color:var(--yazi2)">👶 Çocuk</span>' : '<button type="button" class="cikis" style="padding:0;min-height:0;font-size:13px" data-eylem="kisi-kaldir" data-erisim="' + esc(x.erisim) + '">Bu telefondan kaldır</button>') + '</div>';
+      if (!(x.biletler || []).length) h += '<p class="bos" style="margin-top:0">Henüz bilet eklenmedi.</p>';
+      (x.biletler || []).forEach(function (b) {
+        var gecti = b.tarih && gunSayisi(bugun, b.tarih) < 0, svg = qrSvg(b.qr);
+        h += '<article class="kart bilet" data-bilet="' + esc(b.id) + '"' + (gecti ? ' style="opacity:.6"' : '') + '><div class="kart-etiket"><span>' + ({ tren: '🚄 Tren', ucak: '✈️ Uçak' }[b.tur] || '🎫 Bilet') + '</span><span>' + (b.tarih ? esc(gunEtiketi(b.tarih, bugun)) : '') + '</span></div>' +
+          '<div style="font-size:17px;font-weight:700;margin-bottom:2px">' + esc(b.baslik || 'Bilet') + '</div>' +
+          '<div style="font-size:14px;color:var(--yazi2);margin-bottom:10px">' + (b.tarih ? esc(tarihYaz(b.tarih)) : '') + (b.saat ? ' · ' + esc(b.saat) : '') + '</div>' +
+          (svg ? '<div class="bilet-qr" style="background:#fff;border-radius:12px;padding:10px;width:100%;max-width:320px;margin:0 auto;box-sizing:border-box">' + svg + '</div>' : '') +
+          (b.resim ? (svg ? '<details style="margin-top:10px"><summary style="cursor:pointer;font-size:14px;color:var(--yazi2)">Bilet resmini göster</summary>' : '') +
+            '<img class="bilet-resim" src="' + esc(b.resim) + '" alt="Bilet" style="display:block;width:100%;max-width:420px;margin:' + (svg ? '10px' : '0') + ' auto 0;border-radius:10px">' + (svg ? '</details>' : '') : '') +
+          '</article>';
+      });
+      h += '</section>';
+    });
+    return h + '<p class="kucuk-not">Biletler bu telefona kaydedildi; internet yokken de açılır.</p><details style="margin-top:8px"><summary style="cursor:pointer;font-weight:600;font-size:15px;color:var(--navy)">➕ Başka bir kişi ekle (eşiniz vb.)</summary><div style="margin-top:10px">' + girisFormu(true) + '</div></details></div>';
   }
 
   // ── okunmamış duyuru ──
@@ -549,7 +640,7 @@ details.tum[open] summary::after{content:'▴'}
     if (!S.veri) return;
     var e = $('ekran');
     var menu = document.querySelector('.alt-menu'); if (menu) menu.hidden = !!S.karsilama;
-    var f = S.karsilama ? karsilamaEkrani : { bugun: bugunEkrani, eglence: eglenceEkrani, duyurular: duyurularEkrani, rehber: rehberEkrani, vakitler: vakitlerEkrani, acil: acilEkrani }[S.sekme] || bugunEkrani;
+    var f = S.karsilama ? karsilamaEkrani : { bugun: bugunEkrani, biletler: biletlerEkrani, eglence: eglenceEkrani, duyurular: duyurularEkrani, rehber: rehberEkrani, vakitler: vakitlerEkrani, acil: acilEkrani }[S.sekme] || bugunEkrani;
     var acikMi = !!(e.querySelector('details.tum') && e.querySelector('details.tum').open); // yenilemede "Tüm program" açık kalsın
     var ay = $('anketYorum'), ayOdak = !!ay && document.activeElement === ay; if (ay && anket) anket.yorum = ay.value; // yazılan anket yorumu yenilemede kaybolmasın
     if (S.sekme === 'duyurular' && !S.karsilama) okunduYap(); // zildeki nokta bu ekranda hemen kalksın
@@ -559,7 +650,7 @@ details.tum[open] summary::after{content:'▴'}
     if (S.sekme === 'duyurular') okunduYap();
     var var_ = okunmamisVar();
     // okunmamış duyuru işareti her ekranın üstündeki zilde (markaSatiri); alt menüde ayrı işaret yok
-    var aktifSekme = S.sekme === 'duyurular' ? 'bugun' : S.sekme; // duyurular Bugün'ün alt sayfası (zilden açılır)
+    var aktifSekme = S.sekme === 'duyurular' || S.sekme === 'biletler' ? 'bugun' : S.sekme; // duyurular Bugün'ün alt sayfası (zilden açılır)
     document.querySelectorAll('.alt-menu button').forEach(function (b) { if (b.getAttribute('data-sekme') === aktifSekme) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
     if (S.sekme === 'vakitler') pusulaCiz();
     haritalariKur();
@@ -694,6 +785,7 @@ details.tum[open] summary::after{content:'▴'}
     if (S.yukleIstemi) h += '<div class="yukle-kart"><p>Ana ekrana ekleyin; simge olarak dursun, internet zayıfken de açılsın.</p><button type="button" data-eylem="yukle">Ekle</button></div>';
     else if (S.iosIpucu && !ekranaKurulu() && kurulumAnlatim()) h += '<div class="yukle-kart ios-kart"><details class="kur-ac"><summary><b>📲 Ana ekrana ekleyin</b> <span class="kur-nasil">Nasıl?</span></summary>' + kurulumAnlatim() + '</details><button type="button" class="kapat" data-eylem="ios-kapat" aria-label="Kapat">×</button></div>';
 
+    h += biletKarti();
     h += bildirimKarti('bugun');
     if (v.bitis && gunSayisi(v.bitis, bugun) >= 0) h += anketKarti();
     if (v.bitis && gunSayisi(v.bitis, bugun) >= 0) h += '<div class="altin-kart" id="yorumKart" style="flex-direction:column;align-items:stretch;gap:8px"><div class="kart-etiket">⭐ Yolculuğunuzdan memnun kaldınız mı?</div>' +
@@ -1568,6 +1660,13 @@ details.tum[open] summary::after{content:'▴'}
     else if (ey === 'anket-duzelt') anketDuzelt();
     else if (ey === 'program-gonder') programGonder(t.getAttribute('data-kapsam'));
     else if (ey === 'karsilama-bitti') { S.karsilama = false; yaz('kafile-karsilandi-' + S.kod, true); S.sekme = 'bugun'; ciz(); window.scrollTo(0, 0); }
+    else if (ey === 'kisi-kaldir') {
+      if (!confirm('Bu kişinin biletleri bu telefondan kaldırılsın mı? Tekrar görmek için kişisel bağlantıyı yeniden açmak gerekir.')) return;
+      var er = t.getAttribute('data-erisim'); yaz('kafile-kisi-' + S.kod, kisiler().filter(function (x) { return x !== er; }));
+      var kb = biletKayit(); if (kb) { kb.liste = kb.liste.filter(function (x) { return x.erisim !== er; }); yaz('kafile-bilet-' + S.kod, kb); }
+      if (!kisiler().length) { sil('kafile-bilet-' + S.kod); S.sekme = 'bugun'; }
+      ciz();
+    }
     else if (ey === 'ios-kapat') { S.iosIpucu = false; yaz('kafile-ios-kapat', true); ciz(); }
     else if (ey === 'yukle' && S.yukleIstemi) { S.yukleIstemi.prompt(); S.yukleIstemi.userChoice.finally(function () { S.yukleIstemi = null; ciz(); }); }
   });
@@ -1603,13 +1702,26 @@ details.tum[open] summary::after{content:'▴'}
     else { $('kodKutu').value = S.kod; girisGoster(); }
   }
   // Paylaşılan bağlantı: .../kafile/#KOD → kodla otomatik giriş
-  var hashKod = '';
-  try { hashKod = decodeURIComponent((location.hash || '').slice(1)).toLocaleUpperCase('en').replace(/\s+/g, ''); } catch (e) {}
+  var hashKod = '', hashErisim = '';
+  try {
+    var hp = decodeURIComponent((location.hash || '').slice(1)).replace(/\s+/g, '').split('~');
+    hashKod = hp[0].toLocaleUpperCase('en'); hashErisim = (hp[1] || '').toLowerCase();
+  } catch (e) {}
   if (/^[A-Z0-9-]{4,40}$/.test(hashKod)) {
+    if (/^[0-9a-f]{16}$/.test(hashErisim)) kisiEkle(hashKod, hashErisim); // kişisel bağlantı: biletler için
     try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {}
     if (hashKod === S.kod) normalAcilis();
     else { $('kodKutu').value = hashKod; girisGoster(); if ($('girisForm').requestSubmit) $('girisForm').requestSubmit(); else $('girisBtn').click(); }
   } else normalAcilis();
+  // Uygulama açıkken kişisel bağlantı tıklanırsa (sayfa yeniden yüklenmez, yalnızca # değişir)
+  window.addEventListener('hashchange', function () {
+    var k = '', er = '';
+    try { var hp = decodeURIComponent((location.hash || '').slice(1)).replace(/\s+/g, '').split('~'); k = hp[0].toLocaleUpperCase('en'); er = (hp[1] || '').toLowerCase(); } catch (e) { return; }
+    if (!/^[A-Z0-9-]{4,40}$/.test(k)) return;
+    if (k !== S.kod || !S.veri) { location.reload(); return; }
+    try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {}
+    if (/^[0-9a-f]{16}$/.test(er)) { kisiEkle(k, er); biletYenile(); }
+  });
 })();
 </script>
 <script src="../sayac.js" defer></script>

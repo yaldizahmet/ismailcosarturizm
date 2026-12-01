@@ -18,6 +18,7 @@ window.__DB.kullanici_rolleri = [{ user_id: 'test-uid', rol: window.__ROL || 'ad
       select: function(){ return q; },
       eq: function(c, v){ filtre.push([c, v]); satir = satir.filter(function(r){ return r[c] === v; }); return q; },
       neq: function(c, v){ satir = satir.filter(function(r){ return r[c] !== v; }); return q; },
+      in: function(c, a){ satir = satir.filter(function(r){ return a.indexOf(r[c]) >= 0; }); return q; },
       order: function(c){ satir.sort(function(a, b){ return a[c] > b[c] ? 1 : a[c] < b[c] ? -1 : 0; }); return q; },
       gte: function(c, v){ satir = satir.filter(function(r){ return r[c] >= v; }); return q; },
       limit: function(){ return q; }, range: function(a, b){ satir = satir.slice(a, b + 1); return q; }, single: function(){ tek = true; return q; }, maybeSingle: function(){ tek = true; return q; },
@@ -194,10 +195,11 @@ with sync_playwright() as p:
     pg.locator('.kafile-item').get_by_role('button', name='Düzenle').click(); pg.wait_for_timeout(300)
     pg.locator('.o_konum').first.fill('https://maps.app.goo.gl/KOTU'); pg.evaluate("window.__islem = []")
     pg.get_by_role('button', name=re.compile('Kaydet')).click()
-    try: pg.wait_for_function("window.__islem.some(i => i.tablo === 'kafileler' && i.tur === 'update') && document.body.innerText.includes('yer bulunamadı')", timeout=4000)
+    # uyarı bir süre sonra kaybolan bildirimde çıkıyor: görünürlüğe değil metnine bakılır (yavaş makinede kaybolmuş olabilir)
+    try: pg.wait_for_function("window.__islem.some(i => i.tablo === 'kafileler' && i.tur === 'update') && (document.getElementById('toast').textContent || '').includes('yer bulunamadı')", timeout=8000)
     except Exception: pass  # zaman aşımında aşağıdaki kontrol hatayı gösterir
     gu = [i for i in pg.evaluate('window.__islem') if i['tablo'] == 'kafileler' and i['tur'] == 'update']
-    kontrol(gu and 'lat' not in gu[-1]['veri']['oteller'][0] and 'yer bulunamadı' in pg.inner_text('body'), 'Otel konumu: bağlantıdan yer bulunamazsa grup yine kaydediliyor, uyarı çıkıyor', [str(gu)[:300], pg.inner_text('#toast') if pg.locator('#toast').count() else ''])
+    kontrol(gu and 'lat' not in gu[-1]['veri']['oteller'][0] and 'yer bulunamadı' in (pg.text_content('#toast') or ''), 'Otel konumu: bağlantıdan yer bulunamazsa grup yine kaydediliyor, uyarı çıkıyor', [str(gu)[:300], pg.inner_text('#toast') if pg.locator('#toast').count() else ''])
     pg.locator('.kafile-item').get_by_role('button', name='Düzenle').click(); pg.wait_for_timeout(300)
     pg.locator('.o_konum').first.fill('21.4189, 39.8262'); pg.evaluate("window.__islem = []; window.__fn = []")
     pg.get_by_role('button', name=re.compile('Kaydet')).click(); pg.wait_for_timeout(400)
@@ -795,6 +797,56 @@ with sync_playwright() as p:
         if acik: kontrol(p2.is_visible('#appDiv') and not e2, 'Otomatik çıkış: 5 dakikalık aradan sonra panel açık kalıyor', e2)
         else: kontrol(not p2.is_visible('#appDiv') and 'oturumunuz kapatıldı' in p2.inner_text('#loginErr') and 'dakika' not in p2.inner_text('#loginErr') and not e2, 'Otomatik çıkış: 30 dakikadan uzun hareketsizlikte oturum kapanıyor, giriş ekranında süre vermeden kısa not', e2)
         p2.close()
+
+    # ── Biletler ve kişisel linkler ──
+    tp = b.new_page(viewport={'width': 1300, 'height': 900}); errs = []
+    tp.on('pageerror', lambda e: errs.append(str(e)[:160]))
+    tp.route('**cdn.jsdelivr.net/npm/@supabase/**', lambda r, q: r.fulfill(status=200, body=SAHTE, headers={'content-type': 'application/javascript'}))
+    tp.route(re.compile(r'^https?://(?!localhost)'), lambda r, q: r.abort() if 'jsdelivr' not in q.url else r.fallback())
+    tp.add_init_script('window.confirm = function(){ return true; };')
+    tp.goto(BASE + 'admin.html', wait_until='domcontentloaded'); tp.wait_for_timeout(400)
+    tp.evaluate("""window.__DB.kafileler = [{ id: 'k8', kod: 'ARALIK-TTTTT', ad: 'Aralık Umre', aktif: true, tur_turu: 'umre', baslangic: '2026-12-10', bitis: '2026-12-20', oteller: [{ sehir: 'Mekke', ad: 'A', giris: '2026-12-10', cikis: '2026-12-17' }], program: [] }];
+      window.__DB.musteriler = [{ id: 'm81', ad: 'Deneme Kişi Bir', telefon: '0532 111 22 33', dogum_tarihi: '1970-01-01' }, { id: 'm82', ad: 'Deneme Çocuk', telefon: null, dogum_tarihi: '2016-05-01' }, { id: 'm83', ad: 'Deneme Kişi Üç', telefon: '', dogum_tarihi: null }];
+      window.__DB.kafile_katilimcilar = [{ id: 801, kafile_id: 'k8', musteri_id: 'm81', erisim: 'aaaaaaaaaaaaaaaa', kullanici_adi: 'denemeb', sifre: 'denemeb123', odalar: {} }, { id: 802, kafile_id: 'k8', musteri_id: 'm82', erisim: 'bbbbbbbbbbbbbbbb', odalar: {} }, { id: 803, kafile_id: 'k8', musteri_id: 'm83', erisim: 'cccccccccccccccc', odalar: {} }];
+      window.__DB.kafile_biletler = []; sekmeAc('kafile'); kafileKatilimcilar('k8');""")
+    tp.wait_for_timeout(500); tp.click('#biletModuBtn'); tp.wait_for_timeout(300)
+    yet = tp.locator('.bilet-satir[data-kat="801"]'); coc = tp.locator('.bilet-satir[data-kat="802"]'); ucu = tp.locator('.bilet-satir[data-kat="803"]')
+    h = yet.locator('a.kisisel-link').get_attribute('href') or ''
+    from urllib.parse import unquote as _uq
+    kontrol(tp.locator('.bilet-satir').count() == 3 and h.startswith('https://wa.me/905321112233?text=') and '#ARALIK-TTTTT~aaaaaaaaaaaaaaaa' in _uq(h) and 'Deneme Kişi Bir' in _uq(h) and not errs,
+            'Biletler: kişisel link WhatsApp\'ta kişinin numarasına, kendi erişim koduyla hazırlanıyor', (_uq(h)[:120], errs))
+    kontrol('Kullanıcı adınız: denemeb' in _uq(h) and 'Şifreniz: denemeb123' in _uq(h) and 'denemeb123' in yet.locator('.giris-bilgi').inner_text(),
+            'Biletler: kullanıcı adı ve şifre tabloda görünüyor ve WhatsApp mesajında yazıyor')
+    kontrol(coc.locator('.veli-sec').count() == 1 and coc.locator('a.kisisel-link, .link-kopyala').count() == 0 and '10 yaş' in coc.inner_text() and ucu.locator('a.kisisel-link').count() == 0 and ucu.locator('.link-kopyala').count() == 1,
+            'Biletler: 15 yaş altına link yok, anne/baba seçimi isteniyor; telefonu olmayana yalnızca "Kopyala"', coc.inner_text()[:80])
+    tp.evaluate('window.__islem = []'); coc.locator('.veli-sec').select_option('801'); tp.wait_for_timeout(400)
+    up = [i for i in tp.evaluate('window.__islem') if i['tablo'] == 'kafile_katilimcilar' and i['tur'] == 'update']
+    h2 = _uq(tp.locator('.bilet-satir[data-kat="801"] a.kisisel-link').get_attribute('href') or '')
+    kontrol(up and up[0]['veri'] == {'veli_id': 801} and up[0]['filtre'] == [['id', 802]] and 'Deneme Çocuk' in tp.locator('.bilet-satir[data-kat="801"]').inner_text() and 'Deneme Çocuk adlı çocuğunuzun biletleri' in h2,
+            'Biletler: çocuğa veli seçilince kaydediliyor; velinin satırında ve mesajında çocuk görünüyor', up)
+    tp.fill('#bl_baslik', 'Haremeyn treni · Mekke → Medine'); tp.fill('#bl_tarih', '2026-12-17'); tp.fill('#bl_saat', '15:20')
+    tp.set_input_files('#bl_dosya', [os.path.join(HERE, 'dosya', 'deneme_kisi_bir_tren.gif'), os.path.join(HERE, 'dosya', 'qrsiz_bilet.png')]); tp.wait_for_timeout(2500)
+    sec = tp.locator('.bl_kisi')
+    kontrol(tp.locator('.yeni-bilet').count() == 2 and tp.locator('.bl-qr-ok').count() == 1 and tp.locator('.bl-qr-yok').count() == 1 and sec.nth(0).input_value() == '801' and sec.nth(1).input_value() == '' and tp.input_value('#bl_baslik').startswith('Haremeyn') and not errs,
+            'Biletler: resimlerden QR okunuyor (okunamayan işaretli), dosya adından kişi tahmin ediliyor, başlık korunuyor', errs)
+    tp.evaluate('window.__islem = []'); tp.click('#biletKaydetBtn'); tp.wait_for_timeout(300)
+    kontrol(not [i for i in tp.evaluate('window.__islem') if i['tablo'] == 'kafile_biletler'], 'Biletler: kişisi seçilmemiş bilet varken kaydetmiyor')
+    sec.nth(1).select_option('802'); tp.click('#biletKaydetBtn'); tp.wait_for_timeout(600)
+    ek = [i for i in tp.evaluate('window.__islem') if i['tablo'] == 'kafile_biletler' and i['tur'] == 'insert']
+    v = ek[0]['veri'] if ek else []
+    kontrol(len(v) == 2 and v[0]['katilimci_id'] == 801 and v[0]['qr'] == 'HHR|03152|2026-12-20|C013|S385|ADMIN' and v[0]['resim'].startswith('data:image/jpeg') and v[0]['tarih'] == '2026-12-17' and v[0]['saat'] == '15:20'
+            and v[1]['katilimci_id'] == 802 and v[1]['qr'] is None and len(v[0]['resim']) < 200000,
+            'Biletler: kaydedince her bilet kişisine QR metni, küçültülmüş resim, tarih ve saatle ekleniyor', [(x['katilimci_id'], x['qr'], len(x['resim'])) for x in v])
+    kontrol(tp.locator('.bilet-satir[data-kat="801"] .bilet-cip').count() == 1 and tp.locator('.bilet-satir[data-kat="802"] .bilet-cip').count() == 1 and not errs,
+            'Biletler: kaydedilen biletler kişilerin satırında görünüyor', errs)
+    bid = tp.evaluate("window.__DB.kafile_biletler[0].id"); tp.evaluate('window.__islem = []')
+    tp.locator('.bilet-satir[data-kat="801"] .bilet-sil').click(); tp.wait_for_timeout(400)
+    sl = [i for i in tp.evaluate('window.__islem') if i['tablo'] == 'kafile_biletler' and i['tur'] == 'delete']
+    kontrol(sl and sl[0]['filtre'] == [['id', bid]], 'Biletler: × ile yalnızca o bilet siliniyor', sl)
+    tp.set_viewport_size({'width': 390, 'height': 844}); tp.wait_for_timeout(200)
+    kontrol(tp.evaluate('document.documentElement.scrollWidth') <= 391, 'Biletler: telefonda sayfa taşmıyor')
+    tp.close()
+
     b.close()
 
 print('\n=== ADMIN TESTİ:', 'TEMİZ' if not hata else f'{hata} SORUN')

@@ -325,7 +325,7 @@ function sekmeAc(ad) {
 // ── Yedek: admin oturumuyla tüm tablolar okunur, tek JSON dosyası olarak indirilir (veri bu cihazdan dışarı gitmez) ──
 const YEDEK_TABLOLAR = ['musteriler', 'kafileler', 'kafile_katilimcilar', 'kafile_rehberleri', 'kafile_duyurular', 'kafile_anketler', 'turlar', 'fiyat_tablolari',
   'sezon_programlari', 'duyurular', 'basvurular', 'yorumlar', 'sehir_rehberi', 'sehir_merkezleri', 'kullanici_rolleri', 'bildirim_abonelikleri', 'ziyaretler',
-  'bilgi_sorulari', 'yarisma_oyuncular', 'yarisma_cevaplar'];
+  'bilgi_sorulari', 'yarisma_oyuncular', 'yarisma_cevaplar', 'kafile_biletler'];
 async function yedekIndir(btn) {
   const eski = btn.textContent; btn.disabled = true; btn.textContent = '⏳ Hazırlanıyor…';
   try {
@@ -1261,9 +1261,12 @@ async function kafileKatilimcilar(id) {
     sb.from('kafile_katilimcilar').select('*').eq('kafile_id', id),
     sb.from('musteriler').select('*')
   ]);
+  const katIdler = (kat || []).map(x => x.id);
+  const { data: bil } = katIdler.length ? await sb.from('kafile_biletler').select('*').in('katilimci_id', katIdler) : { data: [] };
+  KT.biletler = bil || [];
   if (!k || error) { toast('❌ ' + (error ? error.message : 'Grup okunamadı'), 'error'); renderKafileler(); return; }
   const ayniGrup = KT.kafile && KT.kafile.id === id;
-  KT.kafile = k; KT.musteriler = mus || []; KT.duzenlenen = null; KT.onizleme = []; KT.tablo = null; KT.topluOda = false;
+  KT.kafile = k; KT.musteriler = mus || []; KT.duzenlenen = null; KT.onizleme = []; KT.tablo = null; KT.topluOda = false; if (!ayniGrup) { KT.biletModu = false; KT.yeniBilet = []; }
   const mm = {}; KT.musteriler.forEach(m => mm[m.id] = m);
   const anah = odaAnahtarlari(k);
   KT.liste = (kat || []).filter(x => mm[x.musteri_id]).map(x => ({ kat: x, m: mm[x.musteri_id] }))
@@ -1309,15 +1312,137 @@ function katilimciCiz() {
     </div>`}
     <div class="card"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px">
         <h3 style="margin:0">Liste (${KT.liste.length} kişi${odaSay ? ' · ' + odaSay + ' oda' : ''})</h3>
-        ${KT.liste.length ? `<div style="display:flex;gap:8px;flex-wrap:wrap">${rehber || KT.ekleAcik || d || KT.topluOda ? '' : '<button class="btn btn-gold" id="kisiEkleBtn" onclick="KT.ekleAcik=true;katilimciCiz();window.scrollTo(0,0)">➕ Kişi ekle</button>'}${KT.topluOda ? '' : '<button class="btn btn-navy" id="odaGirBtn" onclick="KT.topluOda=true;katilimciCiz()">🔢 Oda numaralarını gir</button>'}<button class="btn btn-gold" id="listePaylasBtn" onclick="odaListesiPaylas()">📤 Listeyi paylaş</button></div>` : ''}</div>
+        ${KT.liste.length ? `<div style="display:flex;gap:8px;flex-wrap:wrap">${rehber || KT.ekleAcik || d || KT.topluOda ? '' : '<button class="btn btn-gold" id="kisiEkleBtn" onclick="KT.ekleAcik=true;katilimciCiz();window.scrollTo(0,0)">➕ Kişi ekle</button>'}${KT.topluOda ? '' : '<button class="btn btn-navy" id="odaGirBtn" onclick="KT.topluOda=true;KT.biletModu=false;katilimciCiz()">🔢 Oda numaralarını gir</button>'}${KT.topluOda ? '' : `<button class="btn ${KT.biletModu ? 'btn-gold' : 'btn-navy'}" id="biletModuBtn" onclick="KT.biletModu=!KT.biletModu;katilimciCiz()">${KT.biletModu ? '👥 Oda listesine dön' : '🎫 Biletler ve kişisel linkler'}</button>`}<button class="btn btn-gold" id="listePaylasBtn" onclick="odaListesiPaylas()">📤 Listeyi paylaş</button></div>` : ''}</div>
       ${KT.topluOda ? topluOdaHtml() : ''}
+      ${KT.biletModu && !KT.topluOda ? biletPanelHtml() : ''}
       ${(() => { const o = odaSorunlari(KT.liste.map(x => ({ ad: x.m.ad, odalar: x.kat.odalar }))); return o.length ? `<div class="oda-uyarilari" style="background:#fff4e0;border:1px solid #f0d9a8;color:#6b5413;border-radius:8px;padding:10px 14px;font-size:13px;margin-bottom:10px;line-height:1.6">${o.map(x => '⚠️ ' + esc(x.metin)).join('<br>')}</div>` : ''; })()}
-      ${KT.liste.length && !KT.topluOda ? `<div style="overflow-x:auto"><table class="fiyat-tablo katilimci-tablo"><thead><tr><th>#</th><th>Ad soyad</th>${anah.map(a => '<th>Oda – ' + esc(odaEtiket(a)) + '</th>').join('')}<th>Telefon</th><th>Doğum tarihi</th><th></th></tr></thead><tbody>
+      ${KT.liste.length && !KT.topluOda && !KT.biletModu ? `<div style="overflow-x:auto"><table class="fiyat-tablo katilimci-tablo"><thead><tr><th>#</th><th>Ad soyad</th>${anah.map(a => '<th>Oda – ' + esc(odaEtiket(a)) + '</th>').join('')}<th>Telefon</th><th>Doğum tarihi</th><th></th></tr></thead><tbody>
         ${KT.liste.map((x, i) => `<tr class="katilimci-satir"><td>${i + 1}</td><td>${esc(x.m.ad)}${turdaDogum(x.m.dogum_tarihi, KT.kafile.baslangic, KT.kafile.bitis) ? ' <span class="tur-dogum" title="Doğum günü tur sırasında" style="color:#C9972B;font-weight:700;white-space:nowrap">' + turdaDogum(x.m.dogum_tarihi, KT.kafile.baslangic, KT.kafile.bitis) + '</span>' : ''}</td>${anah.map(a => { const b = odaBilgi(x.kat.odalar, a), gc = geceSayisi(b.giris, b.cikis); return '<td' + (odaSorunlari(KT.liste.map(y => ({ ad: y.m.ad, odalar: y.kat.odalar }))).some(o => o.otel === a && o.no === b.no) ? ' class="oda-dolu" style="background:#fdecea"' : '') + '><b>' + esc(b.no || '') + '</b>' + (b.tip ? ' <span style="color:#555">· ' + esc(b.tip) + '</span>' : '') + (b.giris && b.cikis ? '<div style="font-size:11.5px;color:#777">' + kisaTarih(b.giris) + '–' + kisaTarih(b.cikis) + (gc ? ' · ' + gc + ' gece' : '') + '</div>' : '') + '</td>'; }).join('')}
           <td>${x.m.telefon ? `<a href="tel:${esc(String(x.m.telefon).replace(/[^\d+]/g, ''))}">${esc(x.m.telefon)}</a>` : ''}</td><td>${tarihGoster(x.m.dogum_tarihi)}</td>
           <td style="white-space:nowrap"><button class="btn btn-navy" style="padding:5px 10px" onclick="katilimciDuzenle(${x.kat.id})">Düzenle</button> ${rehber ? '' : `<button class="btn btn-red" style="padding:5px 10px" onclick="katilimciCikar(${x.kat.id})">Çıkar</button>`}</td></tr>`).join('')}
       </tbody></table></div>` : '<p style="color:#666;font-size:14px">Henüz kimse eklenmedi.</p>'}
     </div>`;
+}
+
+// ── Biletler ve kişisel linkler ──
+// Her katılımcının gizli bir erişim kodu var (kafile_katilimcilar.erisim). Kişisel link: /kafile/#KOD~erisim
+// Misafir uygulaması bu kodla yalnızca o kişinin biletlerini alır (biletlerim RPC). Grup kodu tek başına bilet göstermez.
+const BILET_TURLERI = { tren: '🚄 Tren', ucak: '✈️ Uçak', diger: '🎫 Diğer' };
+function yasHesap(dogum, gun) { if (!dogum) return null; const d = new Date(dogum + 'T00:00:00'), g = new Date((gun || new Date().toISOString().slice(0, 10)) + 'T00:00:00'); let y = g.getFullYear() - d.getFullYear(); if (g.getMonth() < d.getMonth() || (g.getMonth() === d.getMonth() && g.getDate() < d.getDate())) y--; return y; }
+// 15 yaş altı çocuğun biletleri anne/babasının (veli) kişisel linkinde görünür; çocuğa ayrı link gönderilmez
+function cocukMu(x) { const y = yasHesap(x.m.dogum_tarihi, KT.kafile.baslangic); return x.kat.veli_id != null || (y != null && y < 15); }
+function cocuklari(x) { return KT.liste.filter(y => y.kat.veli_id === x.kat.id); }
+function kisiselLink(x) { return KAFILE_URL + '#' + KT.kafile.kod + '~' + x.kat.erisim; }
+function waTel(t) { let d = String(t || '').replace(/\D/g, ''); if (d.startsWith('00')) d = d.slice(2); if (d.length === 11 && d[0] === '0') d = '9' + d; else if (d.length === 10 && d[0] === '5') d = '90' + d; return d.length >= 11 ? d : ''; }
+function kisiselMesaj(x) {
+  return `Sayın ${x.m.ad}, ${KT.kafile.ad} misafir uygulamasındaki kişisel bağlantınız:\n${kisiselLink(x)}\n\nKullanıcı adınız: ${x.kat.kullanici_adi || ''}\nŞifreniz: ${x.kat.sifre || ''}\n(Bağlantı açılmazsa uygulamada "Biletlerim"e dokunup bunlarla giriş yapabilirsiniz.)\n\nBu bağlantıyı açınca uygulamada "🎫 Biletlerim" bölümünde size ait biletler görünür; gişede oradaki QR kodu okutursunuz. Bağlantı size özeldir, başkasıyla paylaşmayın. Eşinizin/yakınınızın bağlantısını da aynı telefonda açabilirsiniz; ikinizin biletleri birlikte görünür.${cocuklari(x).length ? `\n\n${cocuklari(x).map(y => y.m.ad).join(', ')} adlı çocuğunuzun biletleri de bu bağlantıda görünür.` : ''}`;
+}
+async function veliAta(katId, veliId) {
+  const v = veliId ? +veliId : null;
+  const { error } = await sb.from('kafile_katilimcilar').update({ veli_id: v }).eq('id', katId);
+  if (error) { toast('❌ ' + error.message, 'error'); return; }
+  const x = KT.liste.find(y => y.kat.id === katId); if (x) x.kat.veli_id = v;
+  toast(v ? '✅ Çocuğun biletleri velinin linkinde görünecek' : '✅ Veli kaldırıldı', 'success'); biletAlanlariOku(); katilimciCiz();
+}
+function biletPanelHtml() {
+  const yb = KT.yeniBilet || [], bugun = KT.kafile.baslangic || '';
+  const secenek = sec => '<option value="">— Kişi seçin —</option>' + KT.liste.map(x => `<option value="${x.kat.id}" ${String(x.kat.id) === String(sec) ? 'selected' : ''}>${esc(x.m.ad)}</option>`).join('');
+  return `<div class="bilet-panel">
+    <div style="background:#f7f8fb;border:1px solid #e3e6ee;border-radius:10px;padding:14px 16px;margin-bottom:14px">
+      <h4 style="margin:0 0 6px">🎫 Bilet yükle</h4>
+      <p style="font-size:12.5px;color:#666;margin:0 0 10px;line-height:1.6">Biletlerin ekran görüntülerini seçin (birden çok seçebilirsiniz). QR kodu resimden otomatik okunur; her resmin kime ait olduğunu seçip kaydedin. Misafir biletini yalnızca <b>kişisel linkiyle</b> görür.</p>
+      <div class="form-row">
+        <div class="form-group"><label>Tür</label><select id="bl_tur">${Object.keys(BILET_TURLERI).map(t => `<option value="${t}" ${(KT.blTur || 'tren') === t ? 'selected' : ''}>${BILET_TURLERI[t]}</option>`).join('')}</select></div>
+        <div class="form-group" style="flex:2"><label>Başlık</label><input id="bl_baslik" value="${esc(KT.blBaslik || '')}" placeholder="Haremeyn treni · Mekke → Medine"></div>
+        <div class="form-group"><label>Tarih</label><input id="bl_tarih" type="date" value="${esc(KT.blTarih || '')}" min="${esc(bugun)}"></div>
+        <div class="form-group"><label>Saat</label><input id="bl_saat" type="time" value="${esc(KT.blSaat || '')}"></div>
+      </div>
+      <label class="btn btn-navy" style="display:inline-flex;cursor:pointer">📷 Bilet resimlerini seç<input type="file" id="bl_dosya" accept="image/*" multiple style="display:none" onchange="biletDosyalari(this)"></label>
+      <div id="bl_onizleme">${yb.length ? `<div style="margin-top:12px;display:grid;gap:10px">${yb.map((b, i) => `<div class="yeni-bilet" style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;border:1px solid #e3e6ee;background:#fff;border-radius:8px;padding:8px">
+          <img src="${b.resim}" alt="" style="width:64px;height:86px;object-fit:cover;border-radius:6px;border:1px solid #ddd">
+          <div style="flex:1;min-width:180px;font-size:13px"><div style="color:#777;word-break:break-all">${esc(b.dosya)}</div>${b.qr ? '<div class="bl-qr-ok" style="color:#1a7f37;font-weight:600">✓ QR kod okundu</div>' : '<div class="bl-qr-yok" style="color:#b54708;font-weight:600">⚠️ QR okunamadı — resim yine de gösterilir; daha net bir görüntü deneyin</div>'}</div>
+          <select class="bl_kisi" data-i="${i}" onchange="KT.yeniBilet[${i}].katId=this.value" style="padding:8px;border:1.5px solid #ddd;border-radius:6px;min-width:200px">${secenek(b.katId)}</select>
+          <button class="btn btn-red" style="padding:5px 10px" onclick="biletAlanlariOku();KT.yeniBilet.splice(${i},1);katilimciCiz()">✕</button></div>`).join('')}</div>
+        <div style="margin-top:10px"><button class="btn btn-gold" id="biletKaydetBtn" onclick="biletleriKaydet()">💾 ${yb.length} bileti kaydet</button></div>` : ''}</div>
+    </div>
+    <div style="overflow-x:auto"><table class="fiyat-tablo bilet-tablo"><thead><tr><th>Ad soyad</th><th>Biletler</th><th>Kullanıcı adı / şifre</th><th>Kişisel link</th></tr></thead><tbody>
+      ${KT.liste.map(x => { const bl = (KT.biletler || []).filter(b => b.katilimci_id === x.kat.id).sort((a, b) => String(a.tarih || '') .localeCompare(String(b.tarih || '')) || String(a.saat || '').localeCompare(String(b.saat || ''))); const tel = waTel(x.m.telefon);
+        return `<tr class="bilet-satir" data-kat="${x.kat.id}"><td style="white-space:nowrap">${esc(x.m.ad)}</td>
+          <td>${bl.length ? bl.map(b => `<span class="bilet-cip" style="display:inline-flex;align-items:center;gap:6px;background:#eef2f9;border-radius:14px;padding:3px 4px 3px 10px;margin:2px;font-size:12.5px">${BILET_TURLERI[b.tur] ? BILET_TURLERI[b.tur].split(' ')[0] : '🎫'} ${esc(b.baslik || 'Bilet')}${b.tarih ? ' · ' + kisaTarih(b.tarih) : ''}${b.saat ? ' ' + esc(b.saat) : ''}${b.qr ? '' : ' <span title="QR okunamadı">⚠️</span>'}<button class="bilet-sil" title="Bileti sil" onclick="biletSil(${b.id})" style="border:0;background:#fff;border-radius:50%;width:20px;height:20px;cursor:pointer;line-height:1">×</button></span>`).join('') : '<span style="color:#999;font-size:12.5px">—</span>'}</td>
+          <td class="giris-bilgi" style="white-space:nowrap;font-family:ui-monospace,Menlo,monospace;font-size:13px">${cocukMu(x) ? '<span style="color:#999;font-family:inherit">—</span>' : esc(x.kat.kullanici_adi || '') + '<br><span style="color:#555">' + esc(x.kat.sifre || '') + '</span>'}</td>
+          <td style="white-space:nowrap">${cocukMu(x) ? `<div class="veli-hucre" style="font-size:12.5px"><div style="color:#555;margin-bottom:4px">👶 ${yasHesap(x.m.dogum_tarihi, KT.kafile.baslangic) != null ? yasHesap(x.m.dogum_tarihi, KT.kafile.baslangic) + ' yaş · ' : ''}biletleri velisinin linkinde</div>
+              <select class="veli-sec" onchange="veliAta(${x.kat.id}, this.value)" style="padding:6px;border:1.5px solid ${x.kat.veli_id ? '#ddd' : '#e0a030'};border-radius:6px;max-width:220px"><option value="">${x.kat.veli_id ? '— Veliyi kaldır —' : '⚠️ Anne / baba seçin'}</option>${KT.liste.filter(y => y.kat.id !== x.kat.id && !cocukMu(y)).map(y => `<option value="${y.kat.id}" ${y.kat.id === x.kat.veli_id ? 'selected' : ''}>${esc(y.m.ad)}</option>`).join('')}</select></div>` : `${tel ? `<a class="btn kisisel-link" style="background:#25D366;color:#fff;text-decoration:none;padding:5px 10px" target="_blank" rel="noopener" href="https://wa.me/${tel}?text=${encodeURIComponent(kisiselMesaj(x))}">📲 Gönder</a>` : ''} <button class="btn btn-navy link-kopyala" style="padding:5px 10px" onclick="kisiselLinkKopyala(${x.kat.id})">📋 Kopyala</button>${cocuklari(x).length ? `<div style="font-size:12px;color:#555;margin-top:4px">+ ${cocuklari(x).map(y => esc(y.m.ad)).join(', ')}</div>` : ''}`}</td></tr>`; }).join('')}
+    </tbody></table></div>
+    <p style="font-size:12px;color:#777;margin-top:8px;line-height:1.6">“Gönder” kişinin kendi telefonuna WhatsApp mesajı hazırlar (telefonu kayıtlıysa). Telefonu olmayan ya da eşiyle aynı telefonu kullanan misafirin linkini “Kopyala” ile alıp eşine gönderebilirsiniz. 15 yaşından küçükler (doğum tarihine göre) için anne ya da babayı seçin; çocuğun biletleri velinin linkinde ayrı başlıkla görünür.</p>
+  </div>`;
+}
+function biletAlanlariOku() {
+  const g = id => document.getElementById(id);
+  if (g('bl_tur')) { KT.blTur = g('bl_tur').value; KT.blBaslik = g('bl_baslik').value.trim(); KT.blTarih = g('bl_tarih').value; KT.blSaat = g('bl_saat').value; }
+}
+function jsqrYukle() {
+  if (window.jsQR) return Promise.resolve();
+  return new Promise((ok, hata) => { const s = document.createElement('script'); s.src = 'jsqr.min.js'; s.onload = ok; s.onerror = () => hata(new Error('QR okuyucu yüklenemedi')); document.head.appendChild(s); });
+}
+function resimYukle(dosya) {
+  return new Promise((ok, hata) => { const u = URL.createObjectURL(dosya), im = new Image(); im.onload = () => { ok(im); setTimeout(() => URL.revokeObjectURL(u), 1000); }; im.onerror = () => hata(new Error('Resim açılamadı: ' + dosya.name)); im.src = u; });
+}
+function qrOku(im) {
+  if (!window.jsQR) return '';
+  for (const olcek of [1, 0.6, 0.35]) {
+    const en = Math.max(1, Math.round(Math.min(im.naturalWidth, 1800) * olcek)), boy = Math.max(1, Math.round(en * im.naturalHeight / im.naturalWidth));
+    const c = document.createElement('canvas'); c.width = en; c.height = boy; const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(im, 0, 0, en, boy);
+    const r = jsQR(x.getImageData(0, 0, en, boy).data, en, boy, { inversionAttempts: 'attemptBoth' });
+    if (r && r.data) return r.data;
+  }
+  return '';
+}
+function resimKucult(im) {
+  const en = Math.min(720, im.naturalWidth), boy = Math.round(en * im.naturalHeight / im.naturalWidth);
+  const c = document.createElement('canvas'); c.width = en; c.height = boy; const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, en, boy); x.drawImage(im, 0, 0, en, boy);
+  return c.toDataURL('image/jpeg', 0.82);
+}
+// Dosya adından ya da QR metninden kişiyi tahmin et (bulamazsa boş; elle seçilir)
+function biletKisiTahmin(dosya, qr) {
+  const n = s => adNorm(s).normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/ı/g, 'i').replace(/[^a-z0-9]+/g, ' ').trim();
+  const hedef = ' ' + n(dosya.replace(/\.[a-z0-9]+$/i, '')) + ' ' + n(qr) + ' ';
+  const adaylar = KT.liste.filter(x => { const p = n(x.m.ad).split(' ').filter(w => w.length > 1); return p.length > 1 && p.every(w => hedef.includes(' ' + w + ' ')); });
+  return adaylar.length === 1 ? String(adaylar[0].kat.id) : '';
+}
+async function biletDosyalari(inp) {
+  biletAlanlariOku();
+  const dosyalar = Array.from(inp.files || []); if (!dosyalar.length) return;
+  const o = document.getElementById('bl_onizleme'); if (o) o.innerHTML = '<div class="loading" style="padding:10px 0">⏳ Resimler okunuyor…</div>';
+  try { await jsqrYukle(); } catch (e) { toast('⚠️ ' + e.message + ' — QR okunmadan eklenecek', 'error'); }
+  KT.yeniBilet = KT.yeniBilet || [];
+  for (const d of dosyalar) {
+    try { const im = await resimYukle(d), qr = qrOku(im); KT.yeniBilet.push({ dosya: d.name, qr, resim: resimKucult(im), katId: biletKisiTahmin(d.name, qr) }); }
+    catch (e) { toast('❌ ' + e.message, 'error'); }
+  }
+  katilimciCiz();
+}
+async function biletleriKaydet() {
+  biletAlanlariOku();
+  const yb = KT.yeniBilet || [];
+  if (yb.some(b => !b.katId)) { toast('❌ Her biletin kime ait olduğunu seçin', 'error'); return; }
+  if (!KT.blBaslik && !KT.blTarih) { toast('❌ Başlık ya da tarih yazın (ör. Haremeyn treni · 17 Aralık)', 'error'); return; }
+  const satirlar = yb.map(b => ({ katilimci_id: +b.katId, tur: KT.blTur || 'tren', baslik: KT.blBaslik || '', tarih: KT.blTarih || null, saat: KT.blSaat || null, qr: b.qr || null, resim: b.resim }));
+  const { error } = await sb.from('kafile_biletler').insert(satirlar);
+  if (error) { toast('❌ ' + error.message, 'error'); return; }
+  toast(`✅ ${satirlar.length} bilet kaydedildi`, 'success'); KT.yeniBilet = []; KT.biletModu = true; kafileKatilimcilar(KT.kafile.id);
+}
+async function biletSil(id) {
+  const b = (KT.biletler || []).find(x => x.id === id), x = b && KT.liste.find(y => y.kat.id === b.katilimci_id);
+  if (!b || !confirm(`${x ? x.m.ad + ' – ' : ''}${b.baslik || 'bilet'} silinsin mi?`)) return;
+  const { error } = await sb.from('kafile_biletler').delete().eq('id', id);
+  if (error) { toast('❌ ' + error.message, 'error'); return; }
+  toast('✅ Silindi', 'success'); kafileKatilimcilar(KT.kafile.id);
+}
+async function kisiselLinkKopyala(katId) {
+  const x = KT.liste.find(y => y.kat.id === katId); if (!x) return;
+  const m = kisiselMesaj(x);
+  try { await navigator.clipboard.writeText(m); toast('📋 Mesaj ve link kopyalandı', 'success'); }
+  catch (e) { prompt('Kopyalayın:', m); }
 }
 
 // Toplu oda numarası girişi: herkes alt alta, her otel için bir kutu, tek Kaydet (rehber de kullanabilir)

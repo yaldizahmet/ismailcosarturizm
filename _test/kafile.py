@@ -709,6 +709,87 @@ with sync_playwright() as p:
     kontrol(pg.is_visible('#giris'), 'Kafileden çık: kod ekranına dönüyor')
     kontrol(pg.is_visible('#giris a.yonetici-giris') and pg.get_attribute('#giris a.yonetici-giris', 'href') == '/admin.html', 'Kod ekranında "Rehber / yönetici girişi" bağlantısı admin paneline gidiyor')
     c.close()
+
+    # ── Biletlerim: kişisel link (#KOD~erisim) ile yalnızca o kişinin biletleri; QR okunabilir; çevrimdışı açılır ──
+    ER1, ER2 = '0123456789abcdef', 'fedcba9876543210'
+    QR_METIN = 'HHR|03152|2026-12-20|C013|S385|TEST'
+    RESIM = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='
+    BILETLER = {ER1: {'erisim': ER1, 'ad': 'Deneme Kişi Bir', 'biletler': [{'id': 1, 'tur': 'tren', 'baslik': 'Haremeyn treni · Mekke → Medine', 'tarih': '2026-11-14', 'saat': '15:20', 'qr': QR_METIN, 'resim': RESIM}]},
+                ER2: {'erisim': ER2, 'ad': 'Deneme Kişi İki', 'biletler': [{'id': 2, 'tur': 'tren', 'baslik': 'Haremeyn treni · Mekke → Medine', 'tarih': '2026-11-14', 'saat': '15:20', 'qr': None, 'resim': RESIM}]}}
+    def bilet_baglam():
+        c = b.new_context(viewport={'width': 390, 'height': 844}, service_workers='block', locale='tr-TR')
+        c.add_init_script(f"window.__SIMDI = '{SIMDI}'; window.confirm = function(){{ return true; }}; try{{localStorage.setItem('kafile-karsilandi-TEST-ABCDE','true')}}catch(e){{}}")
+        c.__bilet = []; c.__kopuk = False
+        J = {'content-type': 'application/json', 'access-control-allow-origin': '*'}
+        c.route(re.compile(r'^https?://(?!localhost)(?!wpkjxwbvewwgdclbsdya)'), lambda route, req: route.abort())
+        c.route('**/rest/v1/rpc/**', lambda route, req: route.abort() if c.__kopuk else route.fulfill(status=200, body='null', headers=J))
+        c.route('**/rest/v1/rpc/kafile_getir', lambda route, req: route.abort() if c.__kopuk else route.fulfill(status=200, body=json.dumps(KAFILE), headers=J))
+        def bil(route, req):
+            if c.__kopuk: return route.abort()
+            g = json.loads(req.post_data or '{}'); c.__bilet.append(g)
+            l = []
+            for e in (g.get('p_erisim') or []):
+                if e in BILETLER and g.get('p_kod') == 'TEST-ABCDE':
+                    l.append(BILETLER[e])
+                    if e == ER1: l.append({'erisim': ER1, 'ad': 'Deneme Çocuk', 'cocuk': True, 'biletler': [{'id': 3, 'tur': 'tren', 'baslik': 'Haremeyn treni · Mekke → Medine', 'tarih': '2026-11-14', 'saat': '15:20', 'qr': 'COCUK-QR', 'resim': None}]})
+            route.fulfill(status=200, body=json.dumps(l), headers=J)
+        c.route('**/rest/v1/rpc/biletlerim', bil)
+        def giris(route, req):
+            g = json.loads(req.post_data or '{}'); c.__giris = getattr(c, '_giris_say', 0)
+            ok = g.get('p_kod') == 'TEST-ABCDE' and g.get('p_kullanici') == 'denemei' and g.get('p_sifre') == 'denemei123'
+            route.fulfill(status=200, body=json.dumps({'erisim': ER2, 'ad': 'Deneme Kişi İki'} if ok else {'hata': 'yanlis'}), headers=J)
+        c.route('**/rest/v1/rpc/misafir_giris', giris)
+        return c
+    # Yalnızca grup koduyla: bilet istenmiyor, kart yok
+    c = bilet_baglam(); errs = []; pg = sayfa(c, errs, URL + '#TEST-ABCDE'); pg.wait_for_timeout(300)
+    kontrol(pg.locator('#biletKarti').count() == 1 and 'giriş yapın' in pg.inner_text('#biletKarti') and not c.__bilet and not errs, 'Biletlerim: yalnızca grup koduyla girene "Biletlerim · giriş yapın" kartı; bilet istenmiyor', errs)
+    pg.click('#biletKarti'); pg.wait_for_timeout(300)
+    kontrol(pg.locator('#misafirGiris #grKullanici').count() == 1 and pg.locator('.bilet').count() == 0 and not tasma(pg), 'Biletlerim: giriş yapılmadan bilet yok, kullanıcı adı / şifre formu çıkıyor')
+    pg.fill('#grKullanici', 'denemei'); pg.fill('#grSifre', 'yanlis'); pg.click('#grGiris'); pg.wait_for_timeout(400)
+    kontrol(pg.is_visible('#grHata') and 'hatalı' in pg.inner_text('#grHata') and pg.locator('.bilet').count() == 0, 'Biletlerim: yanlış şifrede uyarı, bilet açılmıyor')
+    pg.fill('#grSifre', 'denemei123'); pg.click('#grGiris'); pg.wait_for_timeout(700)
+    kontrol(pg.locator('.bilet').count() == 1 and 'Deneme Kişi İki' in pg.inner_text('#ekran') and pg.evaluate("JSON.parse(localStorage.getItem('kafile-kisi-TEST-ABCDE'))") == [ER2] and not errs,
+            'Biletlerim: doğru kullanıcı adı / şifreyle kişinin biletleri açılıyor ve telefonda hatırlanıyor', errs)
+    pg.evaluate("localStorage.removeItem('kafile-kisi-TEST-ABCDE'); localStorage.removeItem('kafile-bilet-TEST-ABCDE')"); c.__bilet.clear()
+    # Kişisel linkle
+    pg.goto(URL + '#TEST-ABCDE~' + ER1, wait_until='domcontentloaded'); pg.wait_for_timeout(800)
+    pg.click('.alt-menu [data-sekme="bugun"]'); pg.wait_for_timeout(200)
+    kontrol(c.__bilet and c.__bilet[-1].get('p_erisim') == [ER1] and 'TEST-ABCDE~' not in pg.url and pg.locator('#biletKarti').count() == 1 and 'Haremeyn' in pg.inner_text('#biletKarti'),
+            'Biletlerim: kişisel link erişim kodunu saklıyor, adres çubuğundan siliyor; Bugün\'de "Biletlerim" kartı sıradaki bileti gösteriyor', (c.__bilet[-1:] , errs))
+    _yer = pg.evaluate("[...document.querySelectorAll('#biletKarti > span')].map(e => { const r = e.getBoundingClientRect(); return [Math.round(r.left), Math.round(r.right), Math.round(r.top + r.height / 2)]; })")
+    kontrol(len(_yer) == 3 and _yer[0][1] <= _yer[1][0] and _yer[1][1] <= _yer[2][0] and abs(_yer[0][2] - _yer[2][2]) < 4, 'Biletlerim: Bugün\'deki kart yan yana düzende (simge solda, yazı ortada, ok sağda)', _yer)
+    pg.click('#biletKarti'); pg.wait_for_timeout(300)
+    kontrol(pg.locator('.bilet-kisi').count() == 2 and pg.locator('.bilet-qr svg').count() == 2 and 'Deneme Kişi Bir' in pg.inner_text('#ekran') and 'Deneme Kişi İki' not in pg.inner_text('#ekran') and not tasma(pg),
+            'Biletlerim: yalnızca linki açılan kişinin ve 15 yaş altı çocuğunun biletleri, QR kodlar çiziliyor, taşma yok', errs)
+    _qk = pg.locator('.bilet-qr svg').first.bounding_box() or {}
+    kontrol(_qk.get('width', 0) >= 250 and abs(_qk.get('width', 0) - _qk.get('height', 0)) < 2, 'Biletlerim: QR kod ekranda büyük ve kare görünüyor (okutulabilir boyut)', _qk)
+    kontrol(pg.locator('.bilet-kisi').nth(1).locator('[data-eylem="kisi-kaldir"]').count() == 0 and 'Çocuk' in pg.locator('.bilet-kisi').nth(1).inner_text(),
+            'Biletlerim: çocuk velinin altında "Çocuk" etiketiyle, ayrı kaldırma düğmesi yok')
+    pg.add_script_tag(url='http://localhost:8765/jsqr.min.js')
+    okunan = pg.evaluate('''() => new Promise(ok => { const s = document.querySelector('.bilet-qr svg'); const x = new XMLSerializer().serializeToString(s);
+        const im = new Image(); im.onload = () => { const c = document.createElement('canvas'); c.width = c.height = 400; const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, 400, 400); g.drawImage(im, 0, 0, 400, 400);
+          const r = jsQR(g.getImageData(0, 0, 400, 400).data, 400, 400); ok(r ? r.data : null); }; im.onerror = () => ok('resim-hata');
+        im.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(x.indexOf('xmlns=') < 0 ? x.replace('<svg', '<svg xmlns="http://www.w3.org/2000/svg"') : x); })''')
+    kontrol(okunan == QR_METIN, 'Biletlerim: ekrandaki QR okutulunca biletteki kodu veriyor', okunan)
+    # Eşin linki aynı telefonda: iki kişi birlikte
+    pg.goto(URL + '#TEST-ABCDE~' + ER2, wait_until='domcontentloaded'); pg.wait_for_timeout(800)
+    pg.click('.alt-menu [data-sekme="bugun"]'); pg.wait_for_timeout(200); pg.click('#biletKarti'); pg.wait_for_timeout(300)
+    kontrol(c.__bilet[-1].get('p_erisim') == [ER1, ER2] and pg.locator('.bilet-kisi').count() == 3 and pg.locator('.bilet').count() == 3 and pg.locator('.bilet .bilet-resim').count() >= 1,
+            'Biletlerim: eşin linki aynı telefonda açılınca iki kişinin biletleri birlikte; QR\'ı okunamayan bilet resimle gösteriliyor', c.__bilet[-1:])
+    # Çevrimdışı
+    c.__kopuk = True; pg.reload(wait_until='domcontentloaded'); pg.wait_for_timeout(800)
+    pg.click('#biletKarti'); pg.wait_for_timeout(300)
+    kontrol(pg.locator('.bilet').count() == 3 and pg.locator('.bilet-qr svg').count() == 2 and 'İnternet yok' in pg.inner_text('#ekran'), 'Biletlerim: internet yokken kaydedilen biletler ve QR açılıyor', errs)
+    c.__kopuk = False
+    # Bu telefondan kaldır
+    pg.locator('[data-eylem="kisi-kaldir"]').first.click(); pg.wait_for_timeout(300)
+    kontrol(pg.locator('details #misafirGiris').count() == 1, 'Biletlerim: listenin altında "Başka bir kişi ekle" ile giriş formu var')
+    kontrol(pg.locator('.bilet-kisi').count() == 1 and 'Deneme Kişi İki' in pg.inner_text('#ekran'), 'Biletlerim: "Bu telefondan kaldır" kişiyi ve biletlerini telefondan siliyor')
+    # Gruptan çıkınca kişisel bilgiler silinir
+    pg.click('.alt-menu [data-sekme="bugun"]'); pg.wait_for_timeout(200); pg.click('[data-eylem="cikis"]'); pg.wait_for_timeout(300)
+    kalan = pg.evaluate("Object.keys(localStorage).filter(k => /^kafile-(kisi|bilet)-/.test(k))")
+    kontrol(kalan == [], 'Biletlerim: gruptan çıkınca erişim kodları ve biletler telefondan siliniyor', kalan)
+    c.close()
     b.close()
 
 print('\n=== KAFİLE UYGULAMASI TESTİ:', 'TEMİZ' if not hata else f'{hata} SORUN')

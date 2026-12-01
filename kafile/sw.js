@@ -1,8 +1,8 @@
 /* Coşar Kafile – çevrimdışı çalışma için önbellek.
    Yalnızca /kafile/ klasörünü kapsar; sitenin geri kalanına karışmaz.
    Kafile verisi (Supabase) önbelleğe alınmaz; uygulama son veriyi kendi saklar. */
-var SURUM = 'kafile-v43';
-var KABUK = ['./', './index.html', './manifest.webmanifest', './ikon-192.png', './ikon-512.png', './logo.png'];
+var SURUM = 'kafile-v45';
+var KABUK = ['./', './index.html', './manifest.webmanifest', './ikon-192.png', './ikon-512.png', './logo.png', './qr.js'];
 
 self.addEventListener('install', function (e) {
   e.waitUntil(caches.open(SURUM).then(function (c) { return c.addAll(KABUK.map(function (u) { return new Request(u, { cache: 'reload' }); })); }).then(function () { return self.skipWaiting(); }));
