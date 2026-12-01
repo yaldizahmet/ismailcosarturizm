@@ -36,6 +36,11 @@ a{color:#8A6516}
 .giris input{height:56px;border-radius:14px;border:1.5px solid #3a5480;background:var(--navy2);color:#fff;font-size:18px;font-family:var(--ff);letter-spacing:1px;padding:0 18px;outline:none;text-transform:uppercase;width:100%}
 .giris input:focus{border-color:var(--gold)}
 .giris input::placeholder{color:#8a97ad;text-transform:none;letter-spacing:0}
+.sifre-kutu{position:relative}
+.sifre-kutu input{padding-right:92px}
+.sifre-goster{position:absolute;right:8px;top:50%;transform:translateY(-50%);height:40px;padding:0 12px;border-radius:10px;border:1.5px solid var(--gold);background:transparent;color:var(--goldl);font-weight:600;font-size:14px}
+.giris .hatirla{display:flex;align-items:center;gap:10px;font-weight:500;font-size:15px;color:#d6dce6}
+.giris .hatirla input{width:22px;height:22px;accent-color:var(--gold);margin:0}
 .giris-gecis{background:none;border:0;color:var(--goldl);font-weight:600;font-size:15px;padding:10px 0 0;text-decoration:underline;text-underline-offset:3px}
 .giris .aciklama{font-size:15px;line-height:1.55;color:#b9c3d4}
 .giris .hata{font-size:14px;line-height:1.5;color:#ffd2c8;background:rgba(163,52,31,.35);border:1px solid rgba(255,140,120,.4);border-radius:12px;padding:10px 14px}
@@ -257,9 +262,10 @@ details.tum[open] summary::after{content:'▴'}
   </form>
   <form id="kisiGirisForm" novalidate hidden>
     <label for="kgKullanici">Kullanıcı adınız</label>
-    <input id="kgKullanici" type="text" placeholder="Örn. ahmety" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="40" style="text-transform:none">
+    <input id="kgKullanici" name="kg-k-x" type="text" placeholder="Örn. ahmety" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" data-lpignore="true" data-form-type="other" maxlength="40" style="text-transform:none">
     <label for="kgSifre">Şifreniz</label>
-    <input id="kgSifre" type="password" autocomplete="current-password" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="40" style="text-transform:none">
+    <div class="sifre-kutu"><input id="kgSifre" name="kg-s-x" type="password" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" data-lpignore="true" data-form-type="other" maxlength="40" style="text-transform:none"><button type="button" class="sifre-goster" data-hedef="kgSifre" aria-label="Şifreyi göster">Göster</button></div>
+    <label class="hatirla"><input type="checkbox" id="kgHatirla" checked> Beni bu telefonda hatırla</label>
     <div class="aciklama">Kullanıcı adınız ve şifreniz rehberinizin size gönderdiği mesajda yazar.</div>
     <div class="hata" id="kgHata" role="alert" hidden></div>
     <button type="submit" class="btn-altin" id="kgBtn">Giriş yap
@@ -537,8 +543,16 @@ details.tum[open] summary::after{content:'▴'}
   // Grup kodu bilmeden giriş: kullanıcı adı + şifre → grubu ve kişiyi sistem bulur
   function girisModu(kisi) {
     $('girisForm').hidden = !!kisi; $('kisiGirisForm').hidden = !kisi; $('girisHata').hidden = true; $('kgHata').hidden = true;
-    var o = kisi ? $('kgKullanici') : $('kodKutu'); if (o) o.focus();
+    if (kisi) { var hb = oku('kafile-hatirla', null); $('kgKullanici').value = hb && hb.k ? hb.k : ''; $('kgSifre').value = hb && hb.k ? hb.s || '' : ''; $('kgSifre').type = 'password'; $('kgHatirla').checked = true; }
+    var o = kisi ? ($('kgKullanici').value ? $('kgBtn') : $('kgKullanici')) : $('kodKutu'); if (o) o.focus();
   }
+  // Şifre göster / gizle (giriş ekranı ve Biletlerim formu)
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest && e.target.closest('.sifre-goster'); if (!b) return;
+    var i = $(b.getAttribute('data-hedef')); if (!i) return;
+    var acik = i.type === 'password'; i.type = acik ? 'text' : 'password';
+    b.textContent = acik ? 'Gizle' : 'Göster'; b.setAttribute('aria-label', acik ? 'Şifreyi gizle' : 'Şifreyi göster');
+  });
   $('kisiGirisAc').addEventListener('click', function () { girisModu(true); });
   $('kodGirisAc').addEventListener('click', function () { girisModu(false); });
   $('kisiGirisForm').addEventListener('submit', function (e) {
@@ -553,10 +567,11 @@ details.tum[open] summary::after{content:'▴'}
         btn.disabled = false;
         if (!v) { goster('Grubunuz şu an aktif değil. Rehberinize danışın.'); return; }
         kisiEkle(r.kod, r.erisim);
+        if ($('kgHatirla').checked) yaz('kafile-hatirla', { k: ku, s: si }); else sil('kafile-hatirla');
         S.kod = r.kod; S.veri = v; S.guncelleme = Date.now(); S.cevrimdisi = false; S.sekme = 'bugun';
         yaz('kafile-kod', r.kod); yaz('kafile-veri-' + r.kod, { veri: v, zaman: S.guncelleme });
         S.karsilama = !oku('kafile-karsilandi-' + r.kod, false);
-        $('kgSifre').value = ''; girisModu(false);
+        $('kgKullanici').value = ''; $('kgSifre').value = ''; $('kgSifre').type = 'password'; girisModu(false);
         uygulamaGoster();
       });
     }).catch(function () { btn.disabled = false; goster('Bağlantı kurulamadı. İnternetinizi kontrol edip tekrar deneyin.'); });
@@ -595,16 +610,34 @@ details.tum[open] summary::after{content:'▴'}
     if (k) k.liste.forEach(function (x) { (x.biletler || []).forEach(function (b) { d.push({ ad: x.ad, b: b }); }); });
     return d;
   }
+  // Kişinin oda kayıtları (admin'de girilen; misafir bir şey girmez). odalar[otel anahtarı] = { no, tip } ya da eski kayıtlarda "512"
+  function kisiOdalari(x) {
+    var od = (x && x.odalar) || {}, oteller = (S.veri && S.veri.oteller) || [], l = [], gorulen = {};
+    oteller.forEach(function (h) {
+      var a = h && (h.sehir || h.ad); if (!a || gorulen[a]) return; gorulen[a] = 1;
+      var b = od[a]; if (typeof b === 'string') b = { no: b }; if (!b || !b.no) return;
+      l.push({ anahtar: a, sehir: h.sehir || '', otel: h.ad || '', no: String(b.no), tip: b.tip || '' });
+    });
+    Object.keys(od).forEach(function (a) { if (gorulen[a]) return; var b = od[a]; if (typeof b === 'string') b = { no: b }; if (b && b.no) l.push({ anahtar: a, sehir: a === 'Oda' ? '' : a, otel: '', no: String(b.no), tip: b.tip || '' }); });
+    return l;
+  }
+  function bugunkuOda(x) { // bugün kalınan şehirdeki oda; yoksa ilk oda
+    var l = kisiOdalari(x); if (!l.length) return null;
+    var sh = yrGunSehri(simdi().tarih);
+    return l.filter(function (o) { return yrSehirAnahtar(o.sehir || o.anahtar) === sh; })[0] || l[0];
+  }
   function biletKarti() {
     if (!kisiler().length) return '<button type="button" class="kart bilet-kart" id="biletKarti" data-sekme="biletler" style="display:flex;flex-direction:row;align-items:center;gap:14px;width:100%;text-align:left;cursor:pointer;font:inherit;color:inherit;padding-top:12px;padding-bottom:12px">' +
-      '<span style="font-size:24px;line-height:1">🎫</span><span style="flex:1;min-width:0;font-size:15px;font-weight:600">Biletlerim <span style="font-weight:400;color:var(--yazi2)">· giriş yapın</span></span><span style="color:var(--gold);font-weight:700;font-size:20px">›</span></button>';
-    var d = tumBiletler(), bugun = simdi().tarih;
+      '<span style="font-size:24px;line-height:1">👤</span><span style="flex:1;min-width:0;font-size:15px;font-weight:600">Odam ve biletlerim <span style="font-weight:400;color:var(--yazi2)">· giriş yapın</span></span><span style="color:var(--gold);font-weight:700;font-size:20px">›</span></button>';
+    var d = tumBiletler(), bugun = simdi().tarih, k = biletKayit(), ilk = k && k.liste[0];
     var siradaki = d.filter(function (x) { return !x.b.tarih || gunSayisi(bugun, x.b.tarih) >= 0; })[0];
-    var alt = !d.length ? 'Biletleriniz eklenince burada görünecek.'
-      : siradaki ? esc(siradaki.b.baslik || 'Bilet') + (siradaki.b.tarih ? ' · ' + esc(gunEtiketi(siradaki.b.tarih, bugun)) : '') + (siradaki.b.saat ? ' ' + esc(siradaki.b.saat) : '')
-      : d.length + ' bilet';
+    var oda = ilk && bugunkuOda(ilk), satir = [];
+    if (oda) satir.push('<span class="kart-oda" style="display:block">🏨 Oda <b>' + esc(oda.no) + '</b>' + (oda.sehir ? ' · ' + esc(oda.sehir) : '') + '</span>');
+    if (siradaki) satir.push('<span style="display:block">🎫 ' + esc(siradaki.b.baslik || 'Bilet') + (siradaki.b.tarih ? ' · ' + esc(gunEtiketi(siradaki.b.tarih, bugun)) : '') + (siradaki.b.saat ? ' ' + esc(siradaki.b.saat) : '') + '</span>');
+    else if (d.length) satir.push('<span style="display:block">🎫 ' + d.length + ' bilet</span>');
+    if (!satir.length) satir.push('<span style="display:block;font-weight:400;color:var(--yazi2)">Oda ve bilet bilgileriniz eklenince burada görünecek.</span>');
     return '<button type="button" class="kart bilet-kart" id="biletKarti" data-sekme="biletler" style="display:flex;flex-direction:row;align-items:center;gap:14px;width:100%;text-align:left;cursor:pointer;font:inherit;color:inherit">' +
-      '<span style="font-size:30px;line-height:1">🎫</span><span style="flex:1;min-width:0"><span class="kart-etiket" style="display:block;margin-bottom:2px">Biletlerim</span><span style="font-size:15px;font-weight:600">' + alt + '</span></span>' +
+      '<span style="font-size:30px;line-height:1">👤</span><span style="flex:1;min-width:0"><span class="kart-etiket" style="display:block;margin-bottom:2px">' + esc(ilk ? ilk.ad : 'Bilgilerim') + '</span><span style="font-size:15px;font-weight:600;line-height:1.5">' + satir.join('') + '</span></span>' +
       '<span style="color:var(--gold);font-weight:700;font-size:20px">›</span></button>';
   }
   function qrSvg(metin) {
@@ -615,8 +648,9 @@ details.tum[open] summary::after{content:'▴'}
     return '<form class="kart" id="misafirGiris" autocomplete="off"' + (ek ? '' : '') + '>' +
       '<div class="kart-etiket">' + (ek ? 'Başka bir kişi ekle (eşiniz vb.)' : 'Giriş yapın') + '</div>' +
       '<p style="margin:0;font-size:14px;color:var(--yazi2);line-height:1.5">Kullanıcı adınız ve şifreniz rehberinizin size gönderdiği mesajda yazar.</p>' +
-      '<label style="font-size:14px;font-weight:600">Kullanıcı adı<input id="grKullanici" autocapitalize="none" autocorrect="off" spellcheck="false" inputmode="text" style="display:block;width:100%;box-sizing:border-box;margin-top:4px;height:48px;border:1.5px solid var(--cizgi);border-radius:10px;padding:0 12px;font:inherit;font-size:17px"></label>' +
-      '<label style="font-size:14px;font-weight:600">Şifre<input id="grSifre" type="password" autocapitalize="none" autocorrect="off" spellcheck="false" style="display:block;width:100%;box-sizing:border-box;margin-top:4px;height:48px;border:1.5px solid var(--cizgi);border-radius:10px;padding:0 12px;font:inherit;font-size:17px"></label>' +
+      '<label style="font-size:14px;font-weight:600">Kullanıcı adı<input id="grKullanici" name="gr-k-x" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" data-lpignore="true" inputmode="text" style="display:block;width:100%;box-sizing:border-box;margin-top:4px;height:48px;border:1.5px solid var(--cizgi);border-radius:10px;padding:0 12px;font:inherit;font-size:17px"></label>' +
+      '<label style="font-size:14px;font-weight:600">Şifre<span style="display:block;position:relative;margin-top:4px"><input id="grSifre" name="gr-s-x" type="password" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" data-lpignore="true" style="display:block;width:100%;box-sizing:border-box;height:48px;border:1.5px solid var(--cizgi);border-radius:10px;padding:0 84px 0 12px;font:inherit;font-size:17px">' +
+      '<button type="button" class="sifre-goster" data-hedef="grSifre" aria-label="Şifreyi göster" style="height:36px;color:var(--navy);border-color:var(--gold)">Göster</button></span></label>' +
       '<p id="grHata" role="alert" style="margin:0;color:#b42318;font-size:14px" hidden></p>' +
       '<button type="submit" class="btn-dolu" id="grGiris" style="height:48px;border:0;border-radius:12px;background:var(--gold);color:var(--navy);font-weight:700;font-size:16px">Giriş yap</button></form>';
   }
@@ -635,12 +669,18 @@ details.tum[open] summary::after{content:'▴'}
   });
   function biletlerEkrani() {
     var k = biletKayit(), l = kisiler(), bugun = simdi().tarih;
-    var h = '<header class="bas"><button type="button" class="geri" data-sekme="bugun">← Bugün</button><h1>Biletlerim</h1><div class="bas-alt">Gişede QR kodu okutun · parlaklığı artırın</div></header><div class="icerik">' + cevrimdisiSerit();
+    var h = '<header class="bas"><button type="button" class="geri" data-sekme="bugun">← Bugün</button><h1>Odam ve biletlerim</h1><div class="bas-alt">' + (l.length ? 'Gişede QR kodu okutun · parlaklığı artırın' : 'Kişisel bilgilerinizi görmek için giriş yapın') + '</div></header><div class="icerik">' + cevrimdisiSerit();
     if (!l.length) return h + girisFormu(false) + '</div>';
+    h += '<div style="display:flex;justify-content:flex-end;margin:-4px 2px 4px"><button type="button" class="btn-cizgi" id="kisiCikis" data-eylem="kisi-cikis" style="min-height:40px;padding:0 16px;font-size:14px">Çıkış yap</button></div>';
     if (!k) return h + '<p class="bos">Biletler yükleniyor… İnternet yoksa bağlantı gelince görünür.</p></div>';
     k.liste.forEach(function (x) {
       h += '<section class="bilet-kisi" style="margin-bottom:22px"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin:0 2px 8px"><h2 style="margin:0;font-size:19px">' + esc(x.ad) + '</h2>' +
         (x.cocuk ? '<span style="font-size:13px;color:var(--yazi2)">👶 Çocuk</span>' : '<button type="button" class="cikis" style="padding:0;min-height:0;font-size:13px" data-eylem="kisi-kaldir" data-erisim="' + esc(x.erisim) + '">Bu telefondan kaldır</button>') + '</div>';
+      var odalar = kisiOdalari(x);
+      if (odalar.length) h += '<section class="kart kisi-oda" style="margin-bottom:10px"><div class="kart-etiket">🏨 Odanız</div>' + odalar.map(function (o) {
+        return '<div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px;padding:4px 0"><span style="font-size:15px;color:var(--yazi2)">' + esc(o.sehir || 'Otel') + (o.otel ? ' · ' + esc(o.otel) : '') + '</span>' +
+          '<span style="white-space:nowrap"><b style="font-size:20px">' + esc(o.no) + '</b>' + (o.tip ? ' <span style="font-size:13px;color:var(--yazi2)">' + esc(o.tip) + '</span>' : '') + '</span></div>';
+      }).join('') + '</section>';
       if (!(x.biletler || []).length) h += '<p class="bos" style="margin-top:0">Henüz bilet eklenmedi.</p>';
       (x.biletler || []).forEach(function (b) {
         var gecti = b.tarih && gunSayisi(bugun, b.tarih) < 0, svg = qrSvg(b.qr);
@@ -1700,6 +1740,10 @@ details.tum[open] summary::after{content:'▴'}
     else if (ey === 'anket-duzelt') anketDuzelt();
     else if (ey === 'program-gonder') programGonder(t.getAttribute('data-kapsam'));
     else if (ey === 'karsilama-bitti') { S.karsilama = false; yaz('kafile-karsilandi-' + S.kod, true); S.sekme = 'bugun'; ciz(); window.scrollTo(0, 0); }
+    else if (ey === 'kisi-cikis') {
+      if (!confirm('Kişisel bilgilerinizden çıkış yapılsın mı? Grup programı açık kalır; oda ve biletlerinizi görmek için tekrar giriş yapmanız gerekir.')) return;
+      sil('kafile-kisi-' + S.kod); sil('kafile-bilet-' + S.kod); S.sekme = 'bugun'; ciz(); window.scrollTo(0, 0); bildir('Çıkış yapıldı.');
+    }
     else if (ey === 'kisi-kaldir') {
       if (!confirm('Bu kişinin biletleri bu telefondan kaldırılsın mı? Tekrar görmek için kişisel bağlantıyı yeniden açmak gerekir.')) return;
       var er = t.getAttribute('data-erisim'); yaz('kafile-kisi-' + S.kod, kisiler().filter(function (x) { return x !== er; }));

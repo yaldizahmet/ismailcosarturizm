@@ -714,7 +714,7 @@ with sync_playwright() as p:
     ER1, ER2 = '0123456789abcdef', 'fedcba9876543210'
     QR_METIN = 'HHR|03152|2026-12-20|C013|S385|TEST'
     RESIM = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='
-    BILETLER = {ER1: {'erisim': ER1, 'ad': 'Deneme Kişi Bir', 'biletler': [{'id': 1, 'tur': 'tren', 'baslik': 'Haremeyn treni · Mekke → Medine', 'tarih': '2026-11-14', 'saat': '15:20', 'qr': QR_METIN, 'resim': RESIM}]},
+    BILETLER = {ER1: {'erisim': ER1, 'ad': 'Deneme Kişi Bir', 'odalar': {'Mekke': {'no': '256', 'tip': '2 kişilik'}, 'Medine': '301'}, 'biletler': [{'id': 1, 'tur': 'tren', 'baslik': 'Haremeyn treni · Mekke → Medine', 'tarih': '2026-11-14', 'saat': '15:20', 'qr': QR_METIN, 'resim': RESIM}]},
                 ER2: {'erisim': ER2, 'ad': 'Deneme Kişi İki', 'biletler': [{'id': 2, 'tur': 'tren', 'baslik': 'Haremeyn treni · Mekke → Medine', 'tarih': '2026-11-14', 'saat': '15:20', 'qr': None, 'resim': RESIM}]}}
     def bilet_baglam():
         c = b.new_context(viewport={'width': 390, 'height': 844}, service_workers='block', locale='tr-TR')
@@ -760,11 +760,16 @@ with sync_playwright() as p:
     pg.click('.alt-menu [data-sekme="bugun"]'); pg.wait_for_timeout(200)
     kontrol(c.__bilet and c.__bilet[-1].get('p_erisim') == [ER1] and 'TEST-ABCDE~' not in pg.url and pg.locator('#biletKarti').count() == 1 and 'Haremeyn' in pg.inner_text('#biletKarti'),
             'Biletlerim: kişisel link erişim kodunu saklıyor, adres çubuğundan siliyor; Bugün\'de "Biletlerim" kartı sıradaki bileti gösteriyor', (c.__bilet[-1:] , errs))
+    _kt = pg.text_content('#biletKarti') or ''
+    kontrol('Oda 256' in _kt and 'Deneme Kişi Bir' in _kt and 'Haremeyn' in _kt, 'Odam ve biletlerim: giriş yapan kişinin Bugün kartında adı, oda numarası ve sıradaki bileti görünüyor', _kt)
     _yer = pg.evaluate("[...document.querySelectorAll('#biletKarti > span')].map(e => { const r = e.getBoundingClientRect(); return [Math.round(r.left), Math.round(r.right), Math.round(r.top + r.height / 2)]; })")
     kontrol(len(_yer) == 3 and _yer[0][1] <= _yer[1][0] and _yer[1][1] <= _yer[2][0] and abs(_yer[0][2] - _yer[2][2]) < 4, 'Biletlerim: Bugün\'deki kart yan yana düzende (simge solda, yazı ortada, ok sağda)', _yer)
     pg.click('#biletKarti'); pg.wait_for_timeout(300)
     kontrol(pg.locator('.bilet-kisi').count() == 2 and pg.locator('.bilet-qr svg').count() == 2 and 'Deneme Kişi Bir' in pg.inner_text('#ekran') and 'Deneme Kişi İki' not in pg.inner_text('#ekran') and not tasma(pg),
             'Biletlerim: yalnızca linki açılan kişinin ve 15 yaş altı çocuğunun biletleri, QR kodlar çiziliyor, taşma yok', errs)
+    _od = pg.locator('.bilet-kisi').first.locator('.kisi-oda')
+    kontrol(_od.count() == 1 and '256' in _od.inner_text() and '2 kişilik' in _od.inner_text() and '301' in _od.inner_text() and '<b>kalin</b>' in _od.inner_text() and pg.locator('.bilet-kisi').nth(1).locator('.kisi-oda').count() == 0,
+            'Odam ve biletlerim: kişinin otel ve oda numaraları (tip dahil) görünüyor; odası girilmemiş kişide oda kutusu yok', _od.inner_text() if _od.count() else '')
     _qk = pg.locator('.bilet-qr svg').first.bounding_box() or {}
     kontrol(_qk.get('width', 0) >= 250 and abs(_qk.get('width', 0) - _qk.get('height', 0)) < 2, 'Biletlerim: QR kod ekranda büyük ve kare görünüyor (okutulabilir boyut)', _qk)
     kontrol(pg.locator('.bilet-kisi').nth(1).locator('[data-eylem="kisi-kaldir"]').count() == 0 and 'Çocuk' in pg.locator('.bilet-kisi').nth(1).inner_text(),
@@ -789,6 +794,12 @@ with sync_playwright() as p:
     pg.locator('[data-eylem="kisi-kaldir"]').first.click(); pg.wait_for_timeout(300)
     kontrol(pg.locator('details #misafirGiris').count() == 1, 'Biletlerim: listenin altında "Başka bir kişi ekle" ile giriş formu var')
     kontrol(pg.locator('.bilet-kisi').count() == 1 and 'Deneme Kişi İki' in pg.inner_text('#ekran'), 'Biletlerim: "Bu telefondan kaldır" kişiyi ve biletlerini telefondan siliyor')
+    # Kişisel çıkış: grup açık kalır, kişisel bilgiler silinir
+    pg.click('.alt-menu [data-sekme="bugun"]'); pg.wait_for_timeout(200); pg.click('#biletKarti'); pg.wait_for_timeout(300)
+    pg.click('#kisiCikis'); pg.wait_for_timeout(300)
+    kontrol(pg.is_visible('#uygulama') and pg.evaluate("localStorage.getItem('kafile-kisi-TEST-ABCDE')") is None and 'giriş yapın' in pg.inner_text('#biletKarti') and 'Oda' not in pg.inner_text('#biletKarti').replace('Odam', ''),
+            'Odam ve biletlerim: "Çıkış yap" kişisel bilgileri siliyor, grup programı açık kalıyor')
+    pg.goto(URL + '#TEST-ABCDE~' + ER2, wait_until='domcontentloaded'); pg.wait_for_timeout(800)
     # Gruptan çıkınca kişisel bilgiler silinir
     pg.click('.alt-menu [data-sekme="bugun"]'); pg.wait_for_timeout(200); pg.click('[data-eylem="cikis"]'); pg.wait_for_timeout(300)
     kalan = pg.evaluate("Object.keys(localStorage).filter(k => /^kafile-(kisi|bilet)-/.test(k))")
@@ -797,6 +808,11 @@ with sync_playwright() as p:
     kontrol(pg.is_visible('#giris') and pg.is_visible('#kisiGirisAc') and not pg.is_visible('#kisiGirisForm'), 'Giriş ekranı: "Kullanıcı adı ve şifreyle giriş" seçeneği var')
     pg.click('#kisiGirisAc'); pg.wait_for_timeout(150)
     kontrol(pg.is_visible('#kgKullanici') and not pg.is_visible('#kodKutu') and not tasma(pg), 'Giriş ekranı: seçenekle kullanıcı adı / şifre formu açılıyor')
+    kontrol(pg.get_attribute('#kgKullanici', 'autocomplete') == 'off' and pg.get_attribute('#kgSifre', 'autocomplete') == 'off' and pg.is_checked('#kgHatirla'),
+            'Giriş ekranı: kullanıcı adı ve şifrede tarayıcı önerisi kapalı; "Beni hatırla" işaretli geliyor')
+    pg.fill('#kgSifre', 'abc'); pg.click('.sifre-goster[data-hedef="kgSifre"]'); _g1 = pg.get_attribute('#kgSifre', 'type'); _t1 = pg.inner_text('.sifre-goster[data-hedef="kgSifre"]')
+    pg.click('.sifre-goster[data-hedef="kgSifre"]')
+    kontrol(_g1 == 'text' and _t1 == 'Gizle' and pg.get_attribute('#kgSifre', 'type') == 'password', 'Giriş ekranı: "Göster" ile şifre görünüyor, "Gizle" ile tekrar gizleniyor')
     pg.fill('#kgKullanici', 'denemei'); pg.fill('#kgSifre', 'yanlis'); pg.click('#kgBtn'); pg.wait_for_timeout(400)
     kontrol(pg.is_visible('#kgHata') and 'hatalı' in pg.inner_text('#kgHata') and pg.is_visible('#giris'), 'Giriş ekranı: yanlış şifrede uyarı, içeri girilmiyor')
     pg.fill('#kgKullanici', 'DenemeI '); pg.fill('#kgSifre', 'denemei123'); pg.click('#kgBtn'); pg.wait_for_timeout(900)
@@ -804,6 +820,13 @@ with sync_playwright() as p:
             'Giriş ekranı: kullanıcı adı / şifreyle grup kodu yazmadan gruba ve kişinin biletlerine giriliyor', (pg.evaluate("localStorage.getItem('kafile-kod')"), errs))
     pg.click('[data-eylem="cikis"]'); pg.wait_for_timeout(300)
     kontrol(pg.is_visible('#kodKutu') and not pg.is_visible('#kisiGirisForm'), 'Giriş ekranı: çıkınca yine grup kodu ekranı geliyor')
+    pg.click('#kisiGirisAc'); pg.wait_for_timeout(150)
+    kontrol(pg.input_value('#kgKullanici') == 'denemei' and pg.input_value('#kgSifre') == 'denemei123', 'Giriş ekranı: "Beni hatırla" ile kullanıcı adı ve şifre tekrar dolu geliyor')
+    pg.uncheck('#kgHatirla'); pg.click('#kgBtn'); pg.wait_for_timeout(900); pg.click('[data-eylem="cikis"]'); pg.wait_for_timeout(300); pg.click('#kisiGirisAc'); pg.wait_for_timeout(150)
+    kontrol(pg.is_visible('#kgKullanici') and pg.input_value('#kgKullanici') == '' and pg.evaluate("localStorage.getItem('kafile-hatirla')") is None, 'Giriş ekranı: "Beni hatırla" kaldırılınca bilgiler telefonda tutulmuyor')
+    _c = c.new_page(); _c.goto(URL + '#TEST-ABCDE', wait_until='domcontentloaded'); _c.wait_for_timeout(600); _c.click('#biletKarti'); _c.wait_for_timeout(300)
+    _c.fill('#grSifre', 'x'); _c.click('.sifre-goster[data-hedef="grSifre"]')
+    kontrol(_c.get_attribute('#grSifre', 'type') == 'text' and _c.get_attribute('#grKullanici', 'autocomplete') == 'off', 'Biletlerim formu: şifre göster çalışıyor, kullanıcı adında öneri kapalı'); _c.close()
     c.close()
     b.close()
 
