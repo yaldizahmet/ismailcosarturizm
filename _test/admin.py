@@ -803,7 +803,10 @@ with sync_playwright() as p:
     tp.on('pageerror', lambda e: errs.append(str(e)[:160]))
     tp.route('**cdn.jsdelivr.net/npm/@supabase/**', lambda r, q: r.fulfill(status=200, body=SAHTE, headers={'content-type': 'application/javascript'}))
     tp.route(re.compile(r'^https?://(?!localhost)'), lambda r, q: r.abort() if 'jsdelivr' not in q.url else r.fallback())
-    tp.add_init_script('window.confirm = function(){ return true; };')
+    tp.add_init_script('window.__onay = []; window.confirm = function(m){ window.__onay.push(m); return true; };')
+    # Sahte yazı okuyucu (Tesseract): dosya adına göre biletteki metni döndürür
+    SAHTE_OCR = "window.Tesseract = { createWorker: function(){ return Promise.resolve({ recognize: function(f){ var m = { 'bilet_foto_1.gif': 'GUEST SEX SEAT\\nÇOCUK/DENEME M 386', 'deneme_kisi_bir_tren.gif': 'GUEST\\nBİR/DENEME KİŞİ' }; return Promise.resolve({ data: { text: m[f.name] || '' } }); } }); } };"
+    tp.route('**cdn.jsdelivr.net/npm/tesseract.js@**', lambda r, q: r.fulfill(status=200, body=SAHTE_OCR, headers={'content-type': 'application/javascript'}))
     tp.goto(BASE + 'admin.html', wait_until='domcontentloaded'); tp.wait_for_timeout(400)
     tp.evaluate("""window.__DB.kafileler = [{ id: 'k8', kod: 'ARALIK-TTTTT', ad: 'Aralık Umre', aktif: true, tur_turu: 'umre', baslangic: '2026-12-10', bitis: '2026-12-20', oteller: [{ sehir: 'Mekke', ad: 'A', giris: '2026-12-10', cikis: '2026-12-17' }], program: [] }];
       window.__DB.musteriler = [{ id: 'm81', ad: 'Deneme Kişi Bir', telefon: '0532 111 22 33', dogum_tarihi: '1970-01-01' }, { id: 'm82', ad: 'Deneme Çocuk', telefon: null, dogum_tarihi: '2016-05-01' }, { id: 'm83', ad: 'Deneme Kişi Üç', telefon: '', dogum_tarihi: null }];
@@ -825,10 +828,22 @@ with sync_playwright() as p:
     kontrol(up and up[0]['veri'] == {'veli_id': 801} and up[0]['filtre'] == [['id', 802]] and 'Deneme Çocuk' in tp.locator('.bilet-satir[data-kat="801"]').inner_text() and 'Deneme Çocuk adlı çocuğunuzun biletleri' in h2,
             'Biletler: çocuğa veli seçilince kaydediliyor; velinin satırında ve mesajında çocuk görünüyor', up)
     tp.fill('#bl_baslik', 'Haremeyn treni · Mekke → Medine'); tp.fill('#bl_tarih', '2026-12-17'); tp.fill('#bl_saat', '15:20')
-    tp.set_input_files('#bl_dosya', [os.path.join(HERE, 'dosya', 'deneme_kisi_bir_tren.gif'), os.path.join(HERE, 'dosya', 'qrsiz_bilet.png')]); tp.wait_for_timeout(2500)
-    sec = tp.locator('.bl_kisi')
-    kontrol(tp.locator('.yeni-bilet').count() == 2 and tp.locator('.bl-qr-ok').count() == 1 and tp.locator('.bl-qr-yok').count() == 1 and sec.nth(0).input_value() == '801' and sec.nth(1).input_value() == '' and tp.input_value('#bl_baslik').startswith('Haremeyn') and not errs,
-            'Biletler: resimlerden QR okunuyor (okunamayan işaretli), dosya adından kişi tahmin ediliyor, başlık korunuyor', errs)
+    tp.set_input_files('#bl_dosya', [os.path.join(HERE, 'dosya', 'deneme_kisi_bir_tren.gif'), os.path.join(HERE, 'dosya', 'qrsiz_bilet.png'), os.path.join(HERE, 'dosya', 'bilet_foto_1.gif')]); tp.wait_for_timeout(3000)
+    sec = tp.locator('.bl_kisi'); yb = tp.locator('.yeni-bilet')
+    kontrol(yb.count() == 3 and tp.locator('.bl-qr-ok').count() == 2 and tp.locator('.bl-qr-yok').count() == 1 and sec.nth(0).input_value() == '801' and sec.nth(1).input_value() == '' and tp.input_value('#bl_baslik').startswith('Haremeyn') and not errs,
+            'Biletler: resimlerden QR okunuyor (okunamayan işaretli), kişi tahmin ediliyor, başlık korunuyor', errs)
+    kontrol(sec.nth(2).input_value() == '802' and 'ÇOCUK/DENEME' in yb.nth(2).inner_text() and 'isim okunamadı' in yb.nth(1).inner_text() and tp.locator('.bl-uyusmaz').count() == 0,
+            'Biletler: biletteki isim (SOYAD/AD) resimden okunuyor ve kişi kendiliğinden seçiliyor; okunamayanda not çıkıyor', [yb.nth(i).inner_text()[:80] for i in range(3)])
+    sec.nth(2).select_option('803'); tp.wait_for_timeout(200)
+    kontrol(tp.locator('.yeni-bilet').nth(2).locator('.bl-uyusmaz').count() == 1, 'Biletler: biletteki isimle uyuşmayan kişi seçilince kırmızı uyarı çıkıyor')
+    tp.evaluate('window.__islem = []; window.__onay = []'); tp.locator('.yeni-bilet').nth(1).locator('select').select_option('802'); tp.wait_for_timeout(150)
+    tp.evaluate("window.confirm = function(m){ window.__onay.push(m); return false; }; 0"); tp.click('#biletKaydetBtn'); tp.wait_for_timeout(300)
+    on = tp.evaluate('window.__onay')
+    kontrol(on and 'ÇOCUK/DENEME' in on[0] and 'Deneme Kişi Üç' in on[0] and not [i for i in tp.evaluate('window.__islem') if i['tablo'] == 'kafile_biletler'],
+            'Biletler: uyuşmazlık varken kaydetmeden önce soruyor; "Hayır" denirse kaydetmiyor', on)
+    tp.evaluate("window.confirm = function(m){ window.__onay.push(m); return true; }; 0")
+    tp.locator('.yeni-bilet').nth(2).locator('[onclick*="splice"]').click(); tp.wait_for_timeout(200); sec = tp.locator('.bl_kisi')
+    sec.nth(1).select_option(''); tp.wait_for_timeout(150)
     tp.evaluate('window.__islem = []'); tp.click('#biletKaydetBtn'); tp.wait_for_timeout(300)
     kontrol(not [i for i in tp.evaluate('window.__islem') if i['tablo'] == 'kafile_biletler'], 'Biletler: kişisi seçilmemiş bilet varken kaydetmiyor')
     sec.nth(1).select_option('802'); tp.click('#biletKaydetBtn'); tp.wait_for_timeout(600)

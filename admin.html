@@ -1350,7 +1350,7 @@ function biletPanelHtml() {
   return `<div class="bilet-panel">
     <div style="background:#f7f8fb;border:1px solid #e3e6ee;border-radius:10px;padding:14px 16px;margin-bottom:14px">
       <h4 style="margin:0 0 6px">🎫 Bilet yükle</h4>
-      <p style="font-size:12.5px;color:#666;margin:0 0 10px;line-height:1.6">Biletlerin ekran görüntülerini seçin (birden çok seçebilirsiniz). QR kodu resimden otomatik okunur; her resmin kime ait olduğunu seçip kaydedin. Misafir biletini yalnızca <b>kişisel linkiyle</b> görür.</p>
+      <p style="font-size:12.5px;color:#666;margin:0 0 10px;line-height:1.6">Biletlerin ekran görüntülerini seçin (birden çok seçebilirsiniz). QR kod ve biletteki isim resimden otomatik okunur, kişi kendiliğinden seçilir; kontrol edip kaydedin. Misafir biletini yalnızca <b>kişisel linkiyle</b> görür.</p>
       <div class="form-row">
         <div class="form-group"><label>Tür</label><select id="bl_tur">${Object.keys(BILET_TURLERI).map(t => `<option value="${t}" ${(KT.blTur || 'tren') === t ? 'selected' : ''}>${BILET_TURLERI[t]}</option>`).join('')}</select></div>
         <div class="form-group" style="flex:2"><label>Başlık</label><input id="bl_baslik" value="${esc(KT.blBaslik || '')}" placeholder="Haremeyn treni · Mekke → Medine"></div>
@@ -1360,8 +1360,10 @@ function biletPanelHtml() {
       <label class="btn btn-navy" style="display:inline-flex;cursor:pointer">📷 Bilet resimlerini seç<input type="file" id="bl_dosya" accept="image/*" multiple style="display:none" onchange="biletDosyalari(this)"></label>
       <div id="bl_onizleme">${yb.length ? `<div style="margin-top:12px;display:grid;gap:10px">${yb.map((b, i) => `<div class="yeni-bilet" style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;border:1px solid #e3e6ee;background:#fff;border-radius:8px;padding:8px">
           <img src="${b.resim}" alt="" style="width:64px;height:86px;object-fit:cover;border-radius:6px;border:1px solid #ddd">
-          <div style="flex:1;min-width:180px;font-size:13px"><div style="color:#777;word-break:break-all">${esc(b.dosya)}</div>${b.qr ? '<div class="bl-qr-ok" style="color:#1a7f37;font-weight:600">✓ QR kod okundu</div>' : '<div class="bl-qr-yok" style="color:#b54708;font-weight:600">⚠️ QR okunamadı — resim yine de gösterilir; daha net bir görüntü deneyin</div>'}</div>
-          <select class="bl_kisi" data-i="${i}" onchange="KT.yeniBilet[${i}].katId=this.value" style="padding:8px;border:1.5px solid #ddd;border-radius:6px;min-width:200px">${secenek(b.katId)}</select>
+          <div style="flex:1;min-width:180px;font-size:13px"><div style="color:#777;word-break:break-all">${esc(b.dosya)}</div>${b.qr ? '<div class="bl-qr-ok" style="color:#1a7f37;font-weight:600">✓ QR kod okundu</div>' : '<div class="bl-qr-yok" style="color:#b54708;font-weight:600">⚠️ QR okunamadı — resim yine de gösterilir; daha net bir görüntü deneyin</div>'}
+            ${b.ocr ? `<div class="bl-ocr" style="margin-top:2px">📝 Bilette yazan isim: <b>${esc(b.ocr.yazi)}</b></div>` : '<div class="bl-ocr-yok" style="color:#777;margin-top:2px">Bilette isim okunamadı — kişiyi kontrol ederek seçin</div>'}
+            ${biletUyusmaz(b) ? '<div class="bl-uyusmaz" style="color:#b42318;font-weight:700;margin-top:2px">⚠️ Seçtiğiniz kişi biletteki isimle uyuşmuyor</div>' : ''}</div>
+          <select class="bl_kisi" data-i="${i}" onchange="biletAlanlariOku();KT.yeniBilet[${i}].katId=this.value;katilimciCiz()" style="padding:8px;border:1.5px solid ${biletUyusmaz(b) ? '#d92d20' : '#ddd'};border-radius:6px;min-width:200px">${secenek(b.katId)}</select>
           <button class="btn btn-red" style="padding:5px 10px" onclick="biletAlanlariOku();KT.yeniBilet.splice(${i},1);katilimciCiz()">✕</button></div>`).join('')}</div>
         <div style="margin-top:10px"><button class="btn btn-gold" id="biletKaydetBtn" onclick="biletleriKaydet()">💾 ${yb.length} bileti kaydet</button></div>` : ''}</div>
     </div>
@@ -1402,6 +1404,33 @@ function resimKucult(im) {
   const c = document.createElement('canvas'); c.width = en; c.height = boy; const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, en, boy); x.drawImage(im, 0, 0, en, boy);
   return c.toDataURL('image/jpeg', 0.82);
 }
+// Biletteki ismi resimden oku (Tesseract, tarayıcıda; resim hiçbir yere gönderilmez). Biletlerde isim SOYAD/AD biçiminde yazar.
+let OCR_IS = null;
+function ocrHazirla() {
+  if (OCR_IS) return OCR_IS;
+  OCR_IS = new Promise((ok, hata) => {
+    if (window.Tesseract) return ok();
+    const s = document.createElement('script'); s.src = 'https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js';
+    s.onload = ok; s.onerror = () => hata(new Error('yazı okuyucu yüklenemedi')); document.head.appendChild(s);
+  }).then(() => Tesseract.createWorker('tur', 1, { langPath: 'https://cdn.jsdelivr.net/npm/@tesseract.js-data/tur@1.0.0/4.0.0_best_int' }))
+    .catch(e => { OCR_IS = null; throw e; });
+  return OCR_IS;
+}
+function harfSade(s) { return String(s || '').toLocaleLowerCase('tr').normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/ı/g, 'i').replace(/[^a-z ]+/g, ' ').replace(/\s+/g, ' ').trim(); }
+// "ÇELİK/NİHAT", "YILMAZ / AYSE NUR MRS" → { soyad, ad, yazi }
+function biletAdBul(metin) {
+  const m = String(metin || '').toLocaleUpperCase('tr').match(/([A-ZÇĞİÖŞÜ]{2,}(?:[ -][A-ZÇĞİÖŞÜ]{2,})?)\s*\/\s*([A-ZÇĞİÖŞÜ]{2,}(?: [A-ZÇĞİÖŞÜ]{2,}){0,2})/);
+  if (!m) return null;
+  const ad = m[2].replace(/\s+(MR|MRS|MS|MISS|MSTR|CHD|INF)$/,'');
+  return { soyad: harfSade(m[1]), ad: harfSade(ad), yazi: m[1] + '/' + ad };
+}
+function kisiBiletUyar(x, o) { // kişi biletteki isimle uyuşuyor mu
+  const p = harfSade(x.m.ad).split(' '), soyad = p[p.length - 1], ad = p.slice(0, -1).join(' ');
+  return !!soyad && soyad === o.soyad.split(' ').pop() && !!ad && (o.ad.startsWith(ad.split(' ')[0]) || ad.startsWith(o.ad.split(' ')[0]));
+}
+function ocrKisi(o) { if (!o) return ''; const a = KT.liste.filter(x => kisiBiletUyar(x, o)); return a.length === 1 ? String(a[0].kat.id) : ''; }
+function biletUyusmaz(b) { if (!b.ocr || !b.katId) return false; const x = KT.liste.find(y => String(y.kat.id) === String(b.katId)); return !!x && !kisiBiletUyar(x, b.ocr); }
+
 // Dosya adından ya da QR metninden kişiyi tahmin et (bulamazsa boş; elle seçilir)
 function biletKisiTahmin(dosya, qr) {
   const n = s => adNorm(s).normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/ı/g, 'i').replace(/[^a-z0-9]+/g, ' ').trim();
@@ -1414,10 +1443,14 @@ async function biletDosyalari(inp) {
   const dosyalar = Array.from(inp.files || []); if (!dosyalar.length) return;
   const o = document.getElementById('bl_onizleme'); if (o) o.innerHTML = '<div class="loading" style="padding:10px 0">⏳ Resimler okunuyor…</div>';
   try { await jsqrYukle(); } catch (e) { toast('⚠️ ' + e.message + ' — QR okunmadan eklenecek', 'error'); }
+  let okuyucu = null; try { okuyucu = await ocrHazirla(); } catch (e) { toast('⚠️ Biletteki isim okunamıyor (' + e.message + '); kişileri elle seçin', 'error'); }
   KT.yeniBilet = KT.yeniBilet || [];
   for (const d of dosyalar) {
-    try { const im = await resimYukle(d), qr = qrOku(im); KT.yeniBilet.push({ dosya: d.name, qr, resim: resimKucult(im), katId: biletKisiTahmin(d.name, qr) }); }
-    catch (e) { toast('❌ ' + e.message, 'error'); }
+    try {
+      const im = await resimYukle(d), qr = qrOku(im);
+      let ocr = null; if (okuyucu) { try { const r = await okuyucu.recognize(d); ocr = biletAdBul(r && r.data && r.data.text); } catch (e) {} }
+      KT.yeniBilet.push({ dosya: d.name, qr, ocr, resim: resimKucult(im), katId: ocrKisi(ocr) || biletKisiTahmin(d.name, qr) });
+    } catch (e) { toast('❌ ' + e.message, 'error'); }
   }
   katilimciCiz();
 }
@@ -1426,6 +1459,8 @@ async function biletleriKaydet() {
   const yb = KT.yeniBilet || [];
   if (yb.some(b => !b.katId)) { toast('❌ Her biletin kime ait olduğunu seçin', 'error'); return; }
   if (!KT.blBaslik && !KT.blTarih) { toast('❌ Başlık ya da tarih yazın (ör. Haremeyn treni · 17 Aralık)', 'error'); return; }
+  const uyusmaz = yb.filter(biletUyusmaz);
+  if (uyusmaz.length && !confirm('⚠️ ' + uyusmaz.map(b => { const x = KT.liste.find(y => String(y.kat.id) === String(b.katId)); return 'Bilette ' + b.ocr.yazi + ' yazıyor, seçilen kişi: ' + (x ? x.m.ad : '?'); }).join('\n⚠️ ') + '\n\nYine de kaydedilsin mi?')) return;
   const satirlar = yb.map(b => ({ katilimci_id: +b.katId, tur: KT.blTur || 'tren', baslik: KT.blBaslik || '', tarih: KT.blTarih || null, saat: KT.blSaat || null, qr: b.qr || null, resim: b.resim }));
   const { error } = await sb.from('kafile_biletler').insert(satirlar);
   if (error) { toast('❌ ' + error.message, 'error'); return; }
