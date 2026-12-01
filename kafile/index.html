@@ -66,7 +66,10 @@ a{color:#8A6516}
 .bas-etiket{font-size:13.5px;letter-spacing:2px;font-weight:700;color:var(--goldl);text-transform:uppercase}
 .bas h1{font-family:var(--ff-b);font-size:30px;font-weight:700;line-height:1.15}
 .bas-alt{font-size:14px;color:#c3cbd9}
-.zil{width:44px;height:44px;border-radius:12px;background:var(--navy2);border:0;color:#fff;display:flex;align-items:center;justify-content:center;position:relative;flex:none}
+.zil,.kisi-ikon{width:44px;height:44px;border-radius:12px;background:var(--navy2);border:0;color:#fff;display:flex;align-items:center;justify-content:center;position:relative;flex:none}
+.kisi-ikon{color:var(--goldl)}
+@media (max-width:420px){.marka-satir:has(.kisi-ikon){gap:8px}.marka-satir:has(.kisi-ikon) .marka{padding:3px 7px}.marka-satir:has(.kisi-ikon) .marka img{height:27px}
+  .marka-satir:has(.kisi-ikon) .marka-tur{font-size:11px;letter-spacing:.6px;overflow-wrap:break-word}.marka-satir:has(.kisi-ikon) .zil,.marka-satir:has(.kisi-ikon) .kisi-ikon{width:40px;height:40px}}
 .zil[aria-current]{background:var(--gold);color:var(--navy)}
 .zil .nokta{position:absolute;top:9px;right:10px;width:9px;height:9px;border-radius:50%;background:var(--goldl)}
 .secim{display:grid;grid-template-columns:1fr 1fr;gap:6px;background:var(--navy2);padding:5px;border-radius:14px;margin-top:8px}
@@ -712,6 +715,7 @@ details.tum[open] summary::after{content:'▴'}
 
   // ── simgeler ──
   var IKON = {
+    kisi: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>',
     zil: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10 21a2 2 0 0 0 4 0"/></svg>',
     konum: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s7-6 7-11a7 7 0 0 0-14 0c0 5 7 11 7 11z"/><circle cx="12" cy="10" r="2.5"/></svg>',
     tel: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2"/></svg>',
@@ -723,7 +727,8 @@ details.tum[open] summary::after{content:'▴'}
   function markaSatiri() {
     return '<div class="marka-satir"><div class="marka"><img src="logo.png" alt="İsmail Coşar Turizm" width="140" height="34"></div>' +
       '<div class="marka-tur">' + esc(S.veri.ad || '') + '</div>' +
-      (S.karsilama ? '' : '<button type="button" class="zil" data-sekme="duyurular" aria-label="Duyurular"' + (S.sekme === 'duyurular' ? ' aria-current="page"' : '') + '>' + IKON.zil + (okunmamisVar() ? '<span class="nokta"></span>' : '') + '</button>') + '</div>';
+      (S.karsilama ? '' : (kisiler().length ? '<button type="button" class="kisi-ikon" id="kisiIkon" data-sekme="biletler" aria-label="Odam ve biletlerim"' + (S.sekme === 'biletler' ? ' aria-current="page"' : '') + '>' + IKON.kisi + '</button>' : '') +
+        '<button type="button" class="zil" data-sekme="duyurular" aria-label="Duyurular"' + (S.sekme === 'duyurular' ? ' aria-current="page"' : '') + '>' + IKON.zil + (okunmamisVar() ? '<span class="nokta"></span>' : '') + '</button>') + '</div>';
   }
   function ciz() {
     if (!S.veri) return;
@@ -868,7 +873,8 @@ details.tum[open] summary::after{content:'▴'}
       var kalan = v.bitis ? gunSayisi(bugun, v.bitis) : null;
       alt = aralik + (kalan == null ? '' : kalan === 0 ? ' · Bugün dönüş' : ' · Dönüşe ' + kalan + ' gün');
     }
-    var h = '<header class="bas">' +
+    var kb = kisiler().length && biletKayit(), ben = kb && kb.liste.filter(function (x) { return !x.cocuk; })[0];
+    var h = '<header class="bas">' + (ben ? '<div class="hos-geldin" style="font-size:15px;color:var(--goldl);margin:-2px 0 4px">Hoş geldiniz, <b>' + esc(ben.ad) + '</b></div>' : '') +
       '<h1>' + baslik + '</h1>' + (alt ? '<div class="bas-alt">' + esc(alt) + '</div>' : '') + '</header><div class="icerik">';
     h += cevrimdisiSerit();
     if (S.yukleIstemi) h += '<div class="yukle-kart"><p>Ana ekrana ekleyin; simge olarak dursun, internet zayıfken de açılsın.</p><button type="button" data-eylem="yukle">Ekle</button></div>';
