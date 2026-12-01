@@ -277,7 +277,7 @@ with sync_playwright() as p:
     kontrol(pg.input_value('#kt_ad') == 'Mehmet Kaya' and pg.input_value('#kt_kart .kt_oda') == '512', 'Katılımcılar: düzenleme formu kayıtlı bilgilerle açılıyor')
     pg.fill('#kt_kart .kt_oda', '516'); pg.locator('#kt_kart').get_by_role('button', name=re.compile('Kaydet')).click(); pg.wait_for_timeout(500)
     g = [i for i in pg.evaluate('window.__islem') if i['tur'] == 'update' and i['tablo'] == 'kafile_katilimcilar']
-    kontrol(len(g) == 1 and g[0]['veri'] == {'odalar': {'Mekke': {'no': '516', 'tip': '3 kişilik'}}} and '516' in pg.inner_text('.katilimci-tablo'), 'Katılımcılar: oda numarası değiştiriliyor', errs)
+    kontrol(len(g) == 1 and g[0]['veri'] == {'odalar': {'Mekke': {'no': '516', 'tip': '3 kişilik'}}, 'veli_id': None} and '516' in pg.inner_text('.katilimci-tablo'), 'Katılımcılar: oda numarası değiştiriliyor', errs)
     # Oda doluluğu: 3 kişilik 512'de 2 kişi var; 3 kişilik odaya 4. kişi → uyarı ve onay
     kontrol(pg.locator('.oda-uyarilari').count() == 0, 'Oda doluluğu: kapasite aşılmamışken uyarı yok')
     pg.evaluate("window.__islem = []; window.confirm = function(m){ window.__onay = m; return false; }")
@@ -769,7 +769,7 @@ with sync_playwright() as p:
         rp.fill('#kt_kart .kt_oda', '520'); rp.fill('#kt_tel', '0533 999 88 77'); rp.locator('#kt_kart').get_by_role('button', name=re.compile('Kaydet')).click(); rp.wait_for_timeout(500)
         isl = rp.evaluate('window.__islem')
         mu = [i for i in isl if i['tablo'] == 'musteriler' and i['tur'] == 'update']; ku = [i for i in isl if i['tablo'] == 'kafile_katilimcilar' and i['tur'] == 'update']
-        kontrol(len(mu) == 1 and 'ileti_izni' not in mu[0]['veri'] and mu[0]['veri']['telefon'] == '0533 999 88 77' and len(ku) == 1 and ku[0]['veri'] == {'odalar': {'Mekke': {'no': '520'}}}
+        kontrol(len(mu) == 1 and 'ileti_izni' not in mu[0]['veri'] and mu[0]['veri']['telefon'] == '0533 999 88 77' and len(ku) == 1 and ku[0]['veri'] == {'odalar': {'Mekke': {'no': '520'}}, 'veli_id': None}
                 and not [i for i in isl if i['tur'] in ('insert', 'delete')] and not errs, 'Rehber: oda ve telefonu düzeltebiliyor (izin değişmiyor, ekleme/silme yok)', errs)
         rp.evaluate("window.__paylasilan = null; navigator.share = function(v){ window.__paylasilan = v; return Promise.resolve(); }")
         rp.get_by_role('button', name=re.compile('Listeyi paylaş')).click(); rp.wait_for_timeout(200)
@@ -820,17 +820,25 @@ with sync_playwright() as p:
             'Biletler: kişisel link WhatsApp\'ta kişinin numarasına, kendi erişim koduyla hazırlanıyor', (_uq(h)[:120], errs))
     kontrol('Kullanıcı adınız: denemeb' in _uq(h) and 'Şifreniz: denemeb123' in _uq(h) and 'denemeb123' in yet.locator('.giris-bilgi').inner_text(),
             'Biletler: kullanıcı adı ve şifre tabloda görünüyor ve WhatsApp mesajında yazıyor')
-    kontrol(coc.locator('.veli-sec').count() == 1 and coc.locator('a.kisisel-link, .link-kopyala').count() == 0 and '10 yaş' in coc.inner_text() and ucu.locator('a.kisisel-link').count() == 0 and ucu.locator('.link-kopyala').count() == 1,
-            'Biletler: 15 yaş altına link yok, anne/baba seçimi isteniyor; telefonu olmayana yalnızca "Kopyala"', coc.inner_text()[:80])
-    kontrol('bbbbbbbb' not in coc.inner_text() and coc.locator('.ekleyebilir-sec').count() == 0 and yet.locator('.ekleyebilir-sec').count() == 1, 'Biletler: "Başkasını ekleyebilir" kutusu yetişkinlerde var, çocukta yok')
+    kontrol(coc.locator('a.kisisel-link').count() == 0 and coc.locator('.link-kopyala').count() == 1 and 'yaş' not in coc.inner_text() and ucu.locator('.link-kopyala').count() == 1,
+            'Biletler: yaş kuralı yok; telefonu olmayana yalnızca "Kopyala"', coc.inner_text()[:80])
+    kontrol(yet.locator('.ekleyebilir-sec').count() == 1, 'Biletler: "Başkasını ekleyebilir" kutusu var')
     tp.evaluate('window.__islem = []'); yet.locator('.ekleyebilir-sec').check(); tp.wait_for_timeout(300)
     ek_up = [i for i in tp.evaluate('window.__islem') if i['tablo'] == 'kafile_katilimcilar' and i['tur'] == 'update']
     kontrol(ek_up and ek_up[0]['veri'] == {'ekleyebilir': True} and ek_up[0]['filtre'] == [['id', 801]], 'Biletler: "Başkasını ekleyebilir" işaretlenince kaydediliyor', ek_up)
-    tp.evaluate('window.__islem = []'); coc.locator('.veli-sec').select_option('801'); tp.wait_for_timeout(400)
+    # Kişi formunda "Birlikte görüneceği kişi"
+    tp.click('#biletModuBtn'); tp.wait_for_timeout(200); tp.evaluate("katilimciDuzenle(802)"); tp.wait_for_timeout(300)
+    _sec = [o for o in tp.locator('#kt_veli option').evaluate_all("l => l.map(o => o.value)")]
+    kontrol(tp.locator('#kt_veli').count() == 1 and '801' in _sec and '802' not in _sec, 'Kişi formu: "Birlikte görüneceği kişi" seçimi var (kişinin kendisi listede yok)', _sec)
+    tp.evaluate('window.__islem = []'); tp.select_option('#kt_veli', '801'); tp.evaluate("katilimciKaydet()"); tp.wait_for_timeout(600)
     up = [i for i in tp.evaluate('window.__islem') if i['tablo'] == 'kafile_katilimcilar' and i['tur'] == 'update']
-    h2 = _uq(tp.locator('.bilet-satir[data-kat="801"] a.kisisel-link').get_attribute('href') or '')
-    kontrol(up and up[0]['veri'] == {'veli_id': 801} and up[0]['filtre'] == [['id', 802]] and 'Deneme Çocuk' in tp.locator('.bilet-satir[data-kat="801"]').inner_text() and 'Deneme Çocuk adlı çocuğunuzun biletleri' in h2,
-            'Biletler: çocuğa veli seçilince kaydediliyor; velinin satırında ve mesajında çocuk görünüyor', up)
+    kontrol(up and up[0]['veri'].get('veli_id') == 801 and up[0]['filtre'] == [['id', 802]], 'Kişi formu: birlikte görüneceği kişi kaydediliyor', up[:1])
+    tp.click('#biletModuBtn'); tp.wait_for_timeout(300)
+    yet = tp.locator('.bilet-satir[data-kat="801"]'); coc = tp.locator('.bilet-satir[data-kat="802"]')
+    h2 = _uq(yet.locator('a.kisisel-link').get_attribute('href') or '')
+    kontrol('Deneme Kişi Bir ile birlikte' in coc.inner_text() and coc.locator('.link-kopyala, a.kisisel-link, .ekleyebilir-sec').count() == 0 and '—' in coc.locator('.giris-bilgi').inner_text()
+            and 'Deneme Çocuk' in yet.inner_text() and 'Deneme Çocuk bilgileri de bu bağlantıda' in h2,
+            'Biletler: bağlanan kişiye ayrı link yok; bağlandığı kişinin satırında ve mesajında görünüyor', coc.inner_text()[:80])
     tp.fill('#bl_baslik', 'Haremeyn treni · Mekke → Medine'); tp.fill('#bl_tarih', '2026-12-17'); tp.fill('#bl_saat', '15:20')
     tp.set_input_files('#bl_dosya', [os.path.join(HERE, 'dosya', 'deneme_kisi_bir_tren.gif'), os.path.join(HERE, 'dosya', 'qrsiz_bilet.png'), os.path.join(HERE, 'dosya', 'bilet_foto_1.gif')]); tp.wait_for_timeout(3000)
     sec = tp.locator('.bl_kisi'); yb = tp.locator('.yeni-bilet')

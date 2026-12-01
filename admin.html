@@ -1293,6 +1293,9 @@ function katilimciFormHtml(x) {
         <div class="form-group"><label>Çıkış tarihi</label><input class="kt_cikis" type="date" value="${esc(b.cikis)}" oninput="odaGeceGoster(this)"></div>
       </div>
       <div class="kt_gece" style="font-size:12.5px;color:#666">${geceYazi(b.giris, b.cikis)}</div></div>`; }).join('')}
+    <div class="form-row"><div class="form-group"><label>Birlikte görüneceği kişi <span style="font-weight:400;color:#777">(isteğe bağlı – çocuk ya da telefonu olmayan yakın için)</span></label>
+      <select id="kt_veli"><option value="">— Yok (kendi girişi olur) —</option>${KT.liste.filter(y => !(x && y.kat.id === x.kat.id) && y.kat.veli_id == null).map(y => `<option value="${y.kat.id}" ${x && x.kat.veli_id === y.kat.id ? 'selected' : ''}>${esc(y.m.ad)}</option>`).join('')}</select>
+      <div style="font-size:12px;color:#777;margin-top:4px">Seçilen kişi uygulamaya giriş yapınca bu kişinin oda ve biletlerini de görür.</div></div></div>
     ${ROL === 'rehber' ? '<div style="height:8px"></div>' : `<label style="display:flex;align-items:center;gap:8px;font-size:13px;margin:4px 0 12px"><input type="checkbox" id="kt_izin" ${m.ileti_izni ? 'checked' : ''}> Doğum günü / kampanya mesajı göndermemize izin verdi</label>`}`;
 }
 
@@ -1328,14 +1331,13 @@ function katilimciCiz() {
 // Her katılımcının gizli bir erişim kodu var (kafile_katilimcilar.erisim). Kişisel link: /kafile/#KOD~erisim
 // Misafir uygulaması bu kodla yalnızca o kişinin biletlerini alır (biletlerim RPC). Grup kodu tek başına bilet göstermez.
 const BILET_TURLERI = { tren: '🚄 Tren', ucak: '✈️ Uçak', diger: '🎫 Diğer' };
-function yasHesap(dogum, gun) { if (!dogum) return null; const d = new Date(dogum + 'T00:00:00'), g = new Date((gun || new Date().toISOString().slice(0, 10)) + 'T00:00:00'); let y = g.getFullYear() - d.getFullYear(); if (g.getMonth() < d.getMonth() || (g.getMonth() === d.getMonth() && g.getDate() < d.getDate())) y--; return y; }
-// 15 yaş altı çocuğun biletleri anne/babasının (veli) kişisel linkinde görünür; çocuğa ayrı link gönderilmez
-function cocukMu(x) { const y = yasHesap(x.m.dogum_tarihi, KT.kafile.baslangic); return x.kat.veli_id != null || (y != null && y < 15); }
+// "Birlikte görüneceği kişi" seçilmiş kişi (çocuk, telefonu olmayan yakın…) o kişinin girişinde görünür; kendisine ayrı link gönderilmez
+function cocukMu(x) { return x.kat.veli_id != null; }
 function cocuklari(x) { return KT.liste.filter(y => y.kat.veli_id === x.kat.id); }
 function kisiselLink(x) { return KAFILE_URL + '#' + KT.kafile.kod + '~' + x.kat.erisim; }
 function waTel(t) { let d = String(t || '').replace(/\D/g, ''); if (d.startsWith('00')) d = d.slice(2); if (d.length === 11 && d[0] === '0') d = '9' + d; else if (d.length === 10 && d[0] === '5') d = '90' + d; return d.length >= 11 ? d : ''; }
 function kisiselMesaj(x) {
-  return `Sayın ${x.m.ad}, ${KT.kafile.ad} misafir uygulamasındaki kişisel bağlantınız:\n${kisiselLink(x)}\n\nKullanıcı adınız: ${x.kat.kullanici_adi || ''}\nŞifreniz: ${x.kat.sifre || ''}\n(Bağlantı açılmazsa uygulamada "Biletlerim"e dokunup bunlarla giriş yapabilirsiniz.)\n\nBu bağlantıyı açınca uygulamada "🎫 Biletlerim" bölümünde size ait biletler görünür; gişede oradaki QR kodu okutursunuz. Bağlantı size özeldir, başkasıyla paylaşmayın. Eşinizin/yakınınızın bağlantısını da aynı telefonda açabilirsiniz; ikinizin biletleri birlikte görünür.${cocuklari(x).length ? `\n\n${cocuklari(x).map(y => y.m.ad).join(', ')} adlı çocuğunuzun biletleri de bu bağlantıda görünür.` : ''}`;
+  return `Sayın ${x.m.ad}, ${KT.kafile.ad} misafir uygulamasındaki kişisel bağlantınız:\n${kisiselLink(x)}\n\nKullanıcı adınız: ${x.kat.kullanici_adi || ''}\nŞifreniz: ${x.kat.sifre || ''}\n(Bağlantı açılmazsa uygulamada "Biletlerim"e dokunup bunlarla giriş yapabilirsiniz.)\n\nBu bağlantıyı açınca uygulamada "🎫 Biletlerim" bölümünde size ait biletler görünür; gişede oradaki QR kodu okutursunuz. Bağlantı size özeldir, başkasıyla paylaşmayın. Eşinizin/yakınınızın bağlantısını da aynı telefonda açabilirsiniz; ikinizin biletleri birlikte görünür.${cocuklari(x).length ? `\n\n${cocuklari(x).map(y => y.m.ad).join(', ')} bilgileri de bu bağlantıda sizinle birlikte görünür.` : ''}`;
 }
 async function ekleyebilirAta(katId, deger) {
   const { error } = await sb.from('kafile_katilimcilar').update({ ekleyebilir: !!deger }).eq('id', katId);
@@ -1378,11 +1380,10 @@ function biletPanelHtml() {
         return `<tr class="bilet-satir" data-kat="${x.kat.id}"><td style="white-space:nowrap">${esc(x.m.ad)}</td>
           <td>${bl.length ? bl.map(b => `<span class="bilet-cip" style="display:inline-flex;align-items:center;gap:6px;background:#eef2f9;border-radius:14px;padding:3px 4px 3px 10px;margin:2px;font-size:12.5px">${BILET_TURLERI[b.tur] ? BILET_TURLERI[b.tur].split(' ')[0] : '🎫'} ${esc(b.baslik || 'Bilet')}${b.tarih ? ' · ' + kisaTarih(b.tarih) : ''}${b.saat ? ' ' + esc(b.saat) : ''}${b.qr ? '' : ' <span title="QR okunamadı">⚠️</span>'}<button class="bilet-sil" title="Bileti sil" onclick="biletSil(${b.id})" style="border:0;background:#fff;border-radius:50%;width:20px;height:20px;cursor:pointer;line-height:1">×</button></span>`).join('') : '<span style="color:#999;font-size:12.5px">—</span>'}</td>
           <td class="giris-bilgi" style="white-space:nowrap;font-family:ui-monospace,Menlo,monospace;font-size:13px">${cocukMu(x) && x.kat.veli_id ? '<span style="color:#999;font-family:inherit">—</span>' : esc(x.kat.kullanici_adi || '') + '<br><span style="color:#555">' + esc(x.kat.sifre || '') + '</span>'}</td>
-          <td style="white-space:nowrap">${cocukMu(x) ? `<div class="veli-hucre" style="font-size:12.5px"><div style="color:#555;margin-bottom:4px">👶 ${yasHesap(x.m.dogum_tarihi, KT.kafile.baslangic) != null ? yasHesap(x.m.dogum_tarihi, KT.kafile.baslangic) + ' yaş · ' : ''}biletleri velisinin linkinde</div>
-              <select class="veli-sec" onchange="veliAta(${x.kat.id}, this.value)" style="padding:6px;border:1.5px solid ${x.kat.veli_id ? '#ddd' : '#e0a030'};border-radius:6px;max-width:220px"><option value="">${x.kat.veli_id ? '— Veliyi kaldır —' : '⚠️ Anne / baba seçin'}</option>${KT.liste.filter(y => y.kat.id !== x.kat.id && !cocukMu(y)).map(y => `<option value="${y.kat.id}" ${y.kat.id === x.kat.veli_id ? 'selected' : ''}>${esc(y.m.ad)}</option>`).join('')}</select></div>` : `${tel ? `<a class="btn kisisel-link" style="background:#25D366;color:#fff;text-decoration:none;padding:5px 10px" target="_blank" rel="noopener" href="https://wa.me/${tel}?text=${encodeURIComponent(kisiselMesaj(x))}">📲 Gönder</a>` : ''} <button class="btn btn-navy link-kopyala" style="padding:5px 10px" onclick="kisiselLinkKopyala(${x.kat.id})">📋 Kopyala</button>${cocuklari(x).length ? `<div style="font-size:12px;color:#555;margin-top:4px">+ ${cocuklari(x).map(y => esc(y.m.ad)).join(', ')}</div>` : ''}`}</td>
+          <td style="white-space:nowrap">${cocukMu(x) ? `<div class="veli-hucre" style="font-size:12.5px;color:#555">🔗 ${esc((KT.liste.find(y => y.kat.id === x.kat.veli_id) || { m: { ad: '?' } }).m.ad)} ile birlikte görünür <button class="btn btn-navy veli-kaldir" style="padding:2px 8px;font-size:12px;margin-left:4px" onclick="veliAta(${x.kat.id}, '')">Ayır</button></div>` : `${tel ? `<a class="btn kisisel-link" style="background:#25D366;color:#fff;text-decoration:none;padding:5px 10px" target="_blank" rel="noopener" href="https://wa.me/${tel}?text=${encodeURIComponent(kisiselMesaj(x))}">📲 Gönder</a>` : ''} <button class="btn btn-navy link-kopyala" style="padding:5px 10px" onclick="kisiselLinkKopyala(${x.kat.id})">📋 Kopyala</button>${cocuklari(x).length ? `<div style="font-size:12px;color:#555;margin-top:4px">+ ${cocuklari(x).map(y => esc(y.m.ad)).join(', ')}</div>` : ''}`}</td>
           <td style="text-align:center">${cocukMu(x) ? '' : `<input type="checkbox" class="ekleyebilir-sec" ${x.kat.ekleyebilir ? 'checked' : ''} onchange="ekleyebilirAta(${x.kat.id}, this.checked)" style="width:20px;height:20px" title="Giriş yapınca başka kişileri ekleyebilir">`}</td></tr>`; }).join('')}
     </tbody></table></div>
-    <p style="font-size:12px;color:#777;margin-top:8px;line-height:1.6">“Gönder” kişinin kendi telefonuna WhatsApp mesajı hazırlar (telefonu kayıtlıysa). Telefonu olmayan ya da eşiyle aynı telefonu kullanan misafirin linkini “Kopyala” ile alıp eşine gönderebilirsiniz. 15 yaşından küçükler (doğum tarihine göre) için anne ya da babayı seçin; çocuğun biletleri velinin linkinde ayrı başlıkla görünür. “Başkasını ekleyebilir” işaretli kişi uygulamada giriş yapınca eşinin/çocuğunun kullanıcı adı ve şifresiyle onları da kendi telefonuna ekleyebilir (velisi seçilmemiş çocuk varsa herkes ekleyebilir).</p>
+    <p style="font-size:12px;color:#777;margin-top:8px;line-height:1.6">“Gönder” kişinin kendi telefonuna WhatsApp mesajı hazırlar (telefonu kayıtlıysa). Telefonu olmayan ya da eşiyle aynı telefonu kullanan misafirin linkini “Kopyala” ile alıp eşine gönderebilirsiniz. Çocuklar ya da telefonu olmayan yakınlar için kişiyi “Düzenle” ile açıp <b>Birlikte görüneceği kişi</b>’yi seçin; oda ve biletleri o kişinin girişinde ayrı başlıkla görünür. “Başkasını ekleyebilir” işaretli kişi uygulamada giriş yapınca aynı odadaki kişileri kullanıcı adı ve şifreleriyle kendi telefonuna ekleyebilir.</p>
   </div>`;
 }
 function biletAlanlariOku() {
@@ -1533,7 +1534,7 @@ function katilimciFormOku() {
     if (Object.keys(e).length) odalar[a] = e;
   });
   return { ad: adDuzelt(document.getElementById('kt_ad').value), telefon: document.getElementById('kt_tel').value.trim(),
-    dogum: document.getElementById('kt_dogum').value || '', izin: document.getElementById('kt_izin') ? document.getElementById('kt_izin').checked : !!(KT.duzenlenen && KT.duzenlenen.m.ileti_izni), odalar };
+    dogum: document.getElementById('kt_dogum').value || '', veli: document.getElementById('kt_veli') && document.getElementById('kt_veli').value ? +document.getElementById('kt_veli').value : null, izin: document.getElementById('kt_izin') ? document.getElementById('kt_izin').checked : !!(KT.duzenlenen && KT.duzenlenen.m.ileti_izni), odalar };
 }
 
 // Bir kişiyi müşteri tablosuna (yoksa) ekler; müşteri kimliğini döner. Eksik bilgileri tamamlar, var olanı ezmez.
@@ -1563,12 +1564,13 @@ async function katilimciKaydet() {
       const ek = { ad: v.ad, telefon: v.telefon || null, dogum_tarihi: v.dogum || null };
       if (v.izin !== !!d.m.ileti_izni) { ek.ileti_izni = v.izin; ek.ileti_izni_tarih = v.izin ? new Date().toISOString() : null; }
       let r = await sb.from('musteriler').update(ek).eq('id', d.m.id); if (r.error) throw r.error;
-      r = await sb.from('kafile_katilimcilar').update({ odalar: v.odalar }).eq('id', d.kat.id); if (r.error) throw r.error;
+      r = await sb.from('kafile_katilimcilar').update({ odalar: v.odalar, veli_id: v.veli }).eq('id', d.kat.id); if (r.error) throw r.error;
+      if (v.veli) { const b = await sb.from('kafile_katilimcilar').update({ veli_id: null }).eq('veli_id', d.kat.id); if (b.error) throw b.error; } // zincir olmasın
       toast('✅ Kaydedildi', 'success');
     } else {
       const mid = await musteriHazirla(v);
       if (KT.liste.some(x => x.m.id === mid)) { toast('❌ Bu kişi listede zaten var', 'error'); return; }
-      const { error } = await sb.from('kafile_katilimcilar').insert({ kafile_id: KT.kafile.id, musteri_id: mid, odalar: v.odalar }); if (error) throw error;
+      const { error } = await sb.from('kafile_katilimcilar').insert({ kafile_id: KT.kafile.id, musteri_id: mid, odalar: v.odalar, veli_id: v.veli }); if (error) throw error;
       toast('✅ Eklendi', 'success');
     }
   } catch (e) { toast('❌ ' + (e.message || e), 'error'); return; }

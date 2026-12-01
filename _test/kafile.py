@@ -773,7 +773,7 @@ with sync_playwright() as p:
             'Odam ve biletlerim: kişinin otel ve oda numaraları (tip dahil) görünüyor; odası girilmemiş kişide oda kutusu yok', _od.inner_text() if _od.count() else '')
     _qk = pg.locator('.bilet-qr svg').first.bounding_box() or {}
     kontrol(_qk.get('width', 0) >= 250 and abs(_qk.get('width', 0) - _qk.get('height', 0)) < 2, 'Biletlerim: QR kod ekranda büyük ve kare görünüyor (okutulabilir boyut)', _qk)
-    kontrol(pg.locator('.bilet-kisi').nth(1).locator('[data-eylem="kisi-kaldir"]').count() == 0 and 'Çocuk' in pg.locator('.bilet-kisi').nth(1).inner_text(),
+    kontrol(pg.locator('.bilet-kisi').nth(1).locator('[data-eylem="kisi-kaldir"]').count() == 0 and 'Sizinle birlikte' in pg.locator('.bilet-kisi').nth(1).inner_text(),
             'Biletlerim: çocuk velinin altında "Çocuk" etiketiyle, ayrı kaldırma düğmesi yok')
     pg.add_script_tag(url='http://localhost:8765/jsqr.min.js')
     okunan = pg.evaluate('''() => new Promise(ok => { const s = document.querySelector('.bilet-qr svg'); const x = new XMLSerializer().serializeToString(s);

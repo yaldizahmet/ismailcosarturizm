@@ -675,7 +675,7 @@ details.tum[open] summary::after{content:'▴'}
     if (!k) return h + '<p class="bos">Biletler yükleniyor… İnternet yoksa bağlantı gelince görünür.</p></div>';
     k.liste.forEach(function (x) {
       h += '<section class="bilet-kisi" style="margin-bottom:22px"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin:0 2px 8px"><h2 style="margin:0;font-size:19px">' + esc(x.ad) + '</h2>' +
-        (x.cocuk ? '<span style="font-size:13px;color:var(--yazi2)">👶 Çocuk</span>' : '<button type="button" class="cikis" style="padding:0;min-height:0;font-size:13px" data-eylem="kisi-kaldir" data-erisim="' + esc(x.erisim) + '">Bu telefondan kaldır</button>') + '</div>';
+        (x.cocuk ? '<span style="font-size:13px;color:var(--yazi2)">👥 Sizinle birlikte</span>' : '<button type="button" class="cikis" style="padding:0;min-height:0;font-size:13px" data-eylem="kisi-kaldir" data-erisim="' + esc(x.erisim) + '">Bu telefondan kaldır</button>') + '</div>';
       var odalar = kisiOdalari(x);
       if (odalar.length) h += '<section class="kart kisi-oda" style="margin-bottom:10px"><div class="kart-etiket">🏨 Odanız</div>' + odalar.map(function (o) {
         return '<div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px;padding:4px 0"><span style="font-size:15px;color:var(--yazi2)">' + esc(o.sehir || 'Otel') + (o.otel ? ' · ' + esc(o.otel) : '') + '</span>' +
