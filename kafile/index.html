@@ -694,10 +694,10 @@ details.tum[open] summary::after{content:'▴'}
       });
       h += '</section>';
     });
-    // "Başka kişi ekle" yalnızca odada bu telefona henüz eklenmemiş biri varsa (eşler genelde aynı odada)
-    var arkadas = k.liste.some(function (x) { return !x.cocuk && x.oda_arkadasi; });
+    // "Başka kişi ekle" yalnızca admin izin verdiyse ya da grupta velisi seçilmemiş 15 yaş altı varsa
+    var arkadas = k.liste.some(function (x) { return !x.cocuk && x.ekleyebilir; }); // admin izni ya da velisi seçilmemiş çocuk
     return h + '<p class="kucuk-not">Biletler bu telefona kaydedildi; internet yokken de açılır.</p>' +
-      (arkadas ? '<details id="kisiEkleAc" style="margin-top:8px"><summary style="cursor:pointer;font-weight:600;font-size:15px;color:var(--navy)">➕ Oda arkadaşınızı da ekleyin (eşiniz vb.)</summary><div style="margin-top:10px">' + girisFormu(true) + '</div></details>' : '') + '</div>';
+      (arkadas ? '<details id="kisiEkleAc" style="margin-top:8px"><summary style="cursor:pointer;font-weight:600;font-size:15px;color:var(--navy)">➕ Başka bir kişi ekle (eşiniz, çocuğunuz)</summary><div style="margin-top:10px">' + girisFormu(true) + '</div></details>' : '') + '</div>';
   }
 
   // ── okunmamış duyuru ──

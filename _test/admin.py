@@ -822,6 +822,10 @@ with sync_playwright() as p:
             'Biletler: kullanıcı adı ve şifre tabloda görünüyor ve WhatsApp mesajında yazıyor')
     kontrol(coc.locator('.veli-sec').count() == 1 and coc.locator('a.kisisel-link, .link-kopyala').count() == 0 and '10 yaş' in coc.inner_text() and ucu.locator('a.kisisel-link').count() == 0 and ucu.locator('.link-kopyala').count() == 1,
             'Biletler: 15 yaş altına link yok, anne/baba seçimi isteniyor; telefonu olmayana yalnızca "Kopyala"', coc.inner_text()[:80])
+    kontrol('bbbbbbbb' not in coc.inner_text() and coc.locator('.ekleyebilir-sec').count() == 0 and yet.locator('.ekleyebilir-sec').count() == 1, 'Biletler: "Başkasını ekleyebilir" kutusu yetişkinlerde var, çocukta yok')
+    tp.evaluate('window.__islem = []'); yet.locator('.ekleyebilir-sec').check(); tp.wait_for_timeout(300)
+    ek_up = [i for i in tp.evaluate('window.__islem') if i['tablo'] == 'kafile_katilimcilar' and i['tur'] == 'update']
+    kontrol(ek_up and ek_up[0]['veri'] == {'ekleyebilir': True} and ek_up[0]['filtre'] == [['id', 801]], 'Biletler: "Başkasını ekleyebilir" işaretlenince kaydediliyor', ek_up)
     tp.evaluate('window.__islem = []'); coc.locator('.veli-sec').select_option('801'); tp.wait_for_timeout(400)
     up = [i for i in tp.evaluate('window.__islem') if i['tablo'] == 'kafile_katilimcilar' and i['tur'] == 'update']
     h2 = _uq(tp.locator('.bilet-satir[data-kat="801"] a.kisisel-link').get_attribute('href') or '')
