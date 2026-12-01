@@ -716,14 +716,15 @@ with sync_playwright() as p:
     RESIM = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='
     BILETLER = {ER1: {'erisim': ER1, 'ad': 'Deneme Kişi Bir', 'ekleyebilir': True, 'odalar': {'Mekke': {'no': '256', 'tip': '2 kişilik'}, 'Medine': '301'}, 'biletler': [{'id': 1, 'tur': 'tren', 'baslik': 'Haremeyn treni · Mekke → Medine', 'tarih': '2026-11-14', 'saat': '15:20', 'qr': QR_METIN, 'resim': RESIM}]},
                 ER2: {'erisim': ER2, 'ad': 'Deneme Kişi İki', 'biletler': [{'id': 2, 'tur': 'tren', 'baslik': 'Haremeyn treni · Mekke → Medine', 'tarih': '2026-11-14', 'saat': '15:20', 'qr': None, 'resim': RESIM}]}}
-    def bilet_baglam():
+    BILETLER['aaaaaaaaaaaaaaaa'] = {'erisim': 'aaaaaaaaaaaaaaaa', 'ad': 'Deneme Biletsiz', 'odalar': {'Mekke': '205'}, 'biletler': []}
+    def bilet_baglam(kafile=None):
         c = b.new_context(viewport={'width': 390, 'height': 844}, service_workers='block', locale='tr-TR')
         c.add_init_script(f"window.__SIMDI = '{SIMDI}'; window.confirm = function(){{ return true; }}; try{{localStorage.setItem('kafile-karsilandi-TEST-ABCDE','true')}}catch(e){{}}")
         c.__bilet = []; c.__kopuk = False
         J = {'content-type': 'application/json', 'access-control-allow-origin': '*'}
         c.route(re.compile(r'^https?://(?!localhost)(?!wpkjxwbvewwgdclbsdya)'), lambda route, req: route.abort())
         c.route('**/rest/v1/rpc/**', lambda route, req: route.abort() if c.__kopuk else route.fulfill(status=200, body='null', headers=J))
-        c.route('**/rest/v1/rpc/kafile_getir', lambda route, req: route.abort() if c.__kopuk else route.fulfill(status=200, body=json.dumps(KAFILE), headers=J))
+        c.route('**/rest/v1/rpc/kafile_getir', lambda route, req: route.abort() if c.__kopuk else route.fulfill(status=200, body=json.dumps(kafile or KAFILE), headers=J))
         def bil(route, req):
             if c.__kopuk: return route.abort()
             g = json.loads(req.post_data or '{}'); c.__bilet.append(g)
@@ -804,8 +805,27 @@ with sync_playwright() as p:
     c.__kopuk = False
     # Bu telefondan kaldır
     pg.locator('[data-eylem="kisi-kaldir"]').first.click(); pg.wait_for_timeout(300)
+    kontrol(pg.locator('[data-eylem="kisi-kaldir"]').count() == 0, 'Odam ve biletlerim: telefonda tek kişi kalınca "Bu telefondan kaldır" gizleniyor (Çıkış yap yeterli)')
     kontrol(pg.locator('#kisiEkleAc').count() == 0, 'Odam ve biletlerim: ekleme izni olmayan kişide "ekle" satırı çıkmıyor')
     kontrol(pg.locator('.bilet-kisi').count() == 1 and 'Deneme Kişi İki' in pg.inner_text('#ekran'), 'Biletlerim: "Bu telefondan kaldır" kişiyi ve biletlerini telefondan siliyor')
+    _bp = c.new_page(); _bp.add_init_script("try{localStorage.setItem('kafile-karsilandi-TEST-ABCDE','true')}catch(e){}")
+    _bp.goto(URL + '#TEST-ABCDE~aaaaaaaaaaaaaaaa', wait_until='domcontentloaded'); _bp.wait_for_timeout(800)
+    _bp.evaluate("localStorage.setItem('kafile-kisi-TEST-ABCDE', JSON.stringify(['aaaaaaaaaaaaaaaa'])); 0"); _bp.reload(wait_until='domcontentloaded'); _bp.wait_for_timeout(800)
+    _bp.click('#kisiIkon'); _bp.wait_for_timeout(300); _bt = _bp.inner_text('#ekran')
+    kontrol('205' in _bt and 'Gişede QR' not in _bt and 'internet yokken de açılır' not in _bt and 'Oda ve bilet bilgileriniz' in _bt, 'Odam ve biletlerim: bileti olmayan kişide QR ve "kaydedildi" notları çıkmıyor', _bt[:160])
+    _bp.close(); pg.bring_to_front()
+    # Programda tren satırında "Biletimi göster"
+    KP = dict(KAFILE, program=KAFILE['program'] + [{'tarih': '2026-11-14', 'saat': '13:00', 'baslik': 'MEKKE TREN GARI HAREKET', 'yer': 'OTEL LOBİSİ'},
+                                                    {'tarih': '2026-11-14', 'saat': '16:00', 'baslik': 'MEDİNEYE HAREKET', 'yer': 'TREN GARI'},
+                                                    {'tarih': '2026-11-14', 'saat': '17:10', 'baslik': 'MEDİNEYE VARIŞ', 'yer': 'TREN GARI'}])
+    c2 = bilet_baglam(KP); e2 = []; p2 = sayfa(c2, e2, URL + '#TEST-ABCDE~' + ER1); p2.wait_for_timeout(800)
+    p2.evaluate("document.querySelector('details.tum') && (document.querySelector('details.tum').open = true); 0"); p2.wait_for_timeout(200)
+    _bs = p2.locator('.zc-satir:has(.bilet-goster)')
+    kontrol(_bs.count() == 1 and 'MEDİNEYE HAREKET' in _bs.inner_text() and not e2, 'Program: biletin gününde, saatine en yakın tren satırında "Biletimi göster" var (yalnızca bir satırda)', [_bs.nth(i).inner_text()[:40] for i in range(_bs.count())])
+    _bs.locator('.bilet-goster').click(); p2.wait_for_timeout(400)
+    kontrol(p2.locator('.bilet[data-bilet="1"]').count() == 1 and p2.evaluate("(() => { const r = document.querySelector('.bilet[data-bilet=\"1\"]').getBoundingClientRect(); return r.top >= -5 && r.top < innerHeight; })()"),
+            'Program: "Biletimi göster" bileti açıp o bilete kaydırıyor')
+    c2.close()
     # Kişisel çıkış: grup açık kalır, kişisel bilgiler silinir
     pg.click('.alt-menu [data-sekme="bugun"]'); pg.wait_for_timeout(200); pg.click('#biletKarti'); pg.wait_for_timeout(300)
     pg.click('#kisiCikis'); pg.wait_for_timeout(300)
