@@ -714,7 +714,7 @@ with sync_playwright() as p:
     ER1, ER2 = '0123456789abcdef', 'fedcba9876543210'
     QR_METIN = 'HHR|03152|2026-12-20|C013|S385|TEST'
     RESIM = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='
-    BILETLER = {ER1: {'erisim': ER1, 'ad': 'Deneme Kişi Bir', 'odalar': {'Mekke': {'no': '256', 'tip': '2 kişilik'}, 'Medine': '301'}, 'biletler': [{'id': 1, 'tur': 'tren', 'baslik': 'Haremeyn treni · Mekke → Medine', 'tarih': '2026-11-14', 'saat': '15:20', 'qr': QR_METIN, 'resim': RESIM}]},
+    BILETLER = {ER1: {'erisim': ER1, 'ad': 'Deneme Kişi Bir', 'oda_arkadasi': True, 'odalar': {'Mekke': {'no': '256', 'tip': '2 kişilik'}, 'Medine': '301'}, 'biletler': [{'id': 1, 'tur': 'tren', 'baslik': 'Haremeyn treni · Mekke → Medine', 'tarih': '2026-11-14', 'saat': '15:20', 'qr': QR_METIN, 'resim': RESIM}]},
                 ER2: {'erisim': ER2, 'ad': 'Deneme Kişi İki', 'biletler': [{'id': 2, 'tur': 'tren', 'baslik': 'Haremeyn treni · Mekke → Medine', 'tarih': '2026-11-14', 'saat': '15:20', 'qr': None, 'resim': RESIM}]}}
     def bilet_baglam():
         c = b.new_context(viewport={'width': 390, 'height': 844}, service_workers='block', locale='tr-TR')
@@ -767,6 +767,7 @@ with sync_playwright() as p:
     pg.click('#biletKarti'); pg.wait_for_timeout(300)
     kontrol(pg.locator('.bilet-kisi').count() == 2 and pg.locator('.bilet-qr svg').count() == 2 and 'Deneme Kişi Bir' in pg.inner_text('#ekran') and 'Deneme Kişi İki' not in pg.inner_text('#ekran') and not tasma(pg),
             'Biletlerim: yalnızca linki açılan kişinin ve 15 yaş altı çocuğunun biletleri, QR kodlar çiziliyor, taşma yok', errs)
+    kontrol(pg.locator('#kisiEkleAc #misafirGiris').count() == 1, 'Odam ve biletlerim: odada henüz eklenmemiş biri varsa "Oda arkadaşınızı da ekleyin" çıkıyor')
     _od = pg.locator('.bilet-kisi').first.locator('.kisi-oda')
     kontrol(_od.count() == 1 and '256' in _od.inner_text() and '2 kişilik' in _od.inner_text() and '301' in _od.inner_text() and '<b>kalin</b>' in _od.inner_text() and pg.locator('.bilet-kisi').nth(1).locator('.kisi-oda').count() == 0,
             'Odam ve biletlerim: kişinin otel ve oda numaraları (tip dahil) görünüyor; odası girilmemiş kişide oda kutusu yok', _od.inner_text() if _od.count() else '')
@@ -792,7 +793,7 @@ with sync_playwright() as p:
     c.__kopuk = False
     # Bu telefondan kaldır
     pg.locator('[data-eylem="kisi-kaldir"]').first.click(); pg.wait_for_timeout(300)
-    kontrol(pg.locator('details #misafirGiris').count() == 1, 'Biletlerim: listenin altında "Başka bir kişi ekle" ile giriş formu var')
+    kontrol(pg.locator('#kisiEkleAc').count() == 0, 'Odam ve biletlerim: oda arkadaşı olmayan / hepsi eklenmiş kişide "ekle" satırı çıkmıyor')
     kontrol(pg.locator('.bilet-kisi').count() == 1 and 'Deneme Kişi İki' in pg.inner_text('#ekran'), 'Biletlerim: "Bu telefondan kaldır" kişiyi ve biletlerini telefondan siliyor')
     # Kişisel çıkış: grup açık kalır, kişisel bilgiler silinir
     pg.click('.alt-menu [data-sekme="bugun"]'); pg.wait_for_timeout(200); pg.click('#biletKarti'); pg.wait_for_timeout(300)
