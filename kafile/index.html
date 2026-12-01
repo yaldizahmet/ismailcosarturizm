@@ -661,10 +661,16 @@ details.tum[open] summary::after{content:'▴'}
     var goster = function (m) { h.textContent = m; h.hidden = false; };
     if (!ku || !si) { goster('Kullanıcı adı ve şifreyi yazın.'); return; }
     btn.disabled = true; h.hidden = true;
-    rpc('misafir_giris', { p_kod: S.kod, p_kullanici: ku, p_sifre: si }).then(function (r) {
+    var ekleme = kisiler().length > 0; // giriş yapılmışsa bu form "başka kişi ekle": yalnızca izinli kişi, yalnızca aynı odadakiler
+    var istek = ekleme ? rpc('misafir_ekle', { p_kod: S.kod, p_kullanici: ku, p_sifre: si, p_erisim: kisiler() }) : rpc('misafir_giris', { p_kod: S.kod, p_kullanici: ku, p_sifre: si });
+    istek.then(function (r) {
       btn.disabled = false;
       if (r && r.erisim) { kisiEkle(S.kod, r.erisim); S.sekme = 'biletler'; return biletYenile().then(function () { ciz(); window.scrollTo(0, 0); }); }
-      goster(r && r.hata === 'bekle' ? 'Çok fazla deneme yapıldı. Biraz bekleyip tekrar deneyin ya da rehberinize sorun.' : 'Kullanıcı adı ya da şifre hatalı. Rehberinizin mesajındaki gibi yazın.');
+      var hata = r && r.hata;
+      goster(hata === 'bekle' ? 'Çok fazla deneme yapıldı. Biraz bekleyip tekrar deneyin ya da rehberinize sorun.'
+        : hata === 'oda' ? 'Bu kişi sizinle aynı odada görünmüyor. Yalnızca oda arkadaşlarınızı ekleyebilirsiniz; farklıysa rehberinize sorun.'
+        : hata === 'izin' ? 'Başka kişi ekleme izniniz yok. Rehberinize danışın.'
+        : 'Kullanıcı adı ya da şifre hatalı. Rehberinizin mesajındaki gibi yazın.');
     }).catch(function () { btn.disabled = false; goster('Bağlantı kurulamadı. İnternetinizi kontrol edip tekrar deneyin.'); });
   });
   function biletlerEkrani() {

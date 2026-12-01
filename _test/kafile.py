@@ -743,6 +743,11 @@ with sync_playwright() as p:
             g = json.loads(req.post_data or '{}'); ok = g.get('p_kullanici') == 'denemei' and g.get('p_sifre') == 'denemei123'
             route.fulfill(status=200, body=json.dumps({'kod': 'TEST-ABCDE', 'erisim': ER2, 'ad': 'Deneme Kişi İki'} if ok else {'hata': 'yanlis'}), headers=J)
         c.route('**/rest/v1/rpc/misafir_giris_kodsuz', giris2)
+        def ekle(route, req):
+            g = json.loads(req.post_data or '{}'); c.__ekle = g
+            r = {'hata': 'oda'} if g.get('p_kullanici') == 'baskaoda' else {'erisim': ER2, 'ad': 'Deneme Kişi İki'} if g.get('p_kullanici') == 'denemei' and g.get('p_sifre') == 'denemei123' else {'hata': 'yanlis'}
+            route.fulfill(status=200, body=json.dumps(r), headers=J)
+        c.route('**/rest/v1/rpc/misafir_ekle', ekle)
         return c
     # Yalnızca grup koduyla: bilet istenmiyor, kart yok
     c = bilet_baglam(); errs = []; pg = sayfa(c, errs, URL + '#TEST-ABCDE'); pg.wait_for_timeout(300)
@@ -768,6 +773,10 @@ with sync_playwright() as p:
     kontrol(pg.locator('.bilet-kisi').count() == 2 and pg.locator('.bilet-qr svg').count() == 2 and 'Deneme Kişi Bir' in pg.inner_text('#ekran') and 'Deneme Kişi İki' not in pg.inner_text('#ekran') and not tasma(pg),
             'Biletlerim: yalnızca linki açılan kişinin ve 15 yaş altı çocuğunun biletleri, QR kodlar çiziliyor, taşma yok', errs)
     kontrol(pg.locator('#kisiEkleAc #misafirGiris').count() == 1, 'Odam ve biletlerim: ekleme izni olan kişide "Başka bir kişi ekle" çıkıyor')
+    pg.click('#kisiEkleAc summary'); pg.fill('#grKullanici', 'baskaoda'); pg.fill('#grSifre', 'baskaoda123'); pg.click('#grGiris'); pg.wait_for_timeout(400)
+    kontrol('aynı odada' in pg.inner_text('#grHata') and c.__ekle.get('p_erisim') == [ER1] and pg.locator('.bilet-kisi').count() == 2,
+            'Odam ve biletlerim: başka odadaki kişi eklenmek istenince uyarı çıkıyor, eklenmiyor (sunucuya telefondaki kişiler gidiyor)', getattr(c, '_BrowserContext__ekle', None) or c.__ekle)
+    pg.evaluate("document.getElementById('grHata').hidden = true; 0")
     _od = pg.locator('.bilet-kisi').first.locator('.kisi-oda')
     kontrol(_od.count() == 1 and '256' in _od.inner_text() and '2 kişilik' in _od.inner_text() and '301' in _od.inner_text() and '<b>kalin</b>' in _od.inner_text() and pg.locator('.bilet-kisi').nth(1).locator('.kisi-oda').count() == 0,
             'Odam ve biletlerim: kişinin otel ve oda numaraları (tip dahil) görünüyor; odası girilmemiş kişide oda kutusu yok', _od.inner_text() if _od.count() else '')
