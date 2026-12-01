@@ -36,6 +36,7 @@ a{color:#8A6516}
 .giris input{height:56px;border-radius:14px;border:1.5px solid #3a5480;background:var(--navy2);color:#fff;font-size:18px;font-family:var(--ff);letter-spacing:1px;padding:0 18px;outline:none;text-transform:uppercase;width:100%}
 .giris input:focus{border-color:var(--gold)}
 .giris input::placeholder{color:#8a97ad;text-transform:none;letter-spacing:0}
+.giris-gecis{background:none;border:0;color:var(--goldl);font-weight:600;font-size:15px;padding:10px 0 0;text-decoration:underline;text-underline-offset:3px}
 .giris .aciklama{font-size:15px;line-height:1.55;color:#b9c3d4}
 .giris .hata{font-size:14px;line-height:1.5;color:#ffd2c8;background:rgba(163,52,31,.35);border:1px solid rgba(255,140,120,.4);border-radius:12px;padding:10px 14px}
 .btn-altin{margin-top:10px;height:56px;border-radius:14px;background:var(--gold);color:var(--navy);font-weight:700;font-size:17px;border:0;display:flex;align-items:center;justify-content:center;gap:8px;width:100%}
@@ -252,6 +253,18 @@ details.tum[open] summary::after{content:'▴'}
     <div class="hata" id="girisHata" role="alert" hidden></div>
     <button type="submit" class="btn-altin" id="girisBtn">Grubuma gir
       <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="M13 6l6 6-6 6"/></svg></button>
+    <button type="button" class="giris-gecis" id="kisiGirisAc">👤 Kullanıcı adı ve şifreyle giriş</button>
+  </form>
+  <form id="kisiGirisForm" novalidate hidden>
+    <label for="kgKullanici">Kullanıcı adınız</label>
+    <input id="kgKullanici" type="text" placeholder="Örn. ahmety" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="40" style="text-transform:none">
+    <label for="kgSifre">Şifreniz</label>
+    <input id="kgSifre" type="password" autocomplete="current-password" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="40" style="text-transform:none">
+    <div class="aciklama">Kullanıcı adınız ve şifreniz rehberinizin size gönderdiği mesajda yazar.</div>
+    <div class="hata" id="kgHata" role="alert" hidden></div>
+    <button type="submit" class="btn-altin" id="kgBtn">Giriş yap
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="M13 6l6 6-6 6"/></svg></button>
+    <button type="button" class="giris-gecis" id="kodGirisAc">🔑 Grup koduyla giriş</button>
   </form>
   <div class="giris-alt">
     <div class="cizgi"></div>
@@ -520,6 +533,33 @@ details.tum[open] summary::after{content:'▴'}
       S.karsilama = !oku('kafile-karsilandi-' + kod, false);
       uygulamaGoster();
     }).catch(function () { btn.disabled = false; girisGoster('Bağlantı kurulamadı. İnternetinizi kontrol edip tekrar deneyin.'); });
+  });
+  // Grup kodu bilmeden giriş: kullanıcı adı + şifre → grubu ve kişiyi sistem bulur
+  function girisModu(kisi) {
+    $('girisForm').hidden = !!kisi; $('kisiGirisForm').hidden = !kisi; $('girisHata').hidden = true; $('kgHata').hidden = true;
+    var o = kisi ? $('kgKullanici') : $('kodKutu'); if (o) o.focus();
+  }
+  $('kisiGirisAc').addEventListener('click', function () { girisModu(true); });
+  $('kodGirisAc').addEventListener('click', function () { girisModu(false); });
+  $('kisiGirisForm').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var ku = $('kgKullanici').value.trim().toLowerCase(), si = $('kgSifre').value.trim(), h = $('kgHata'), btn = $('kgBtn');
+    var goster = function (m) { h.textContent = m; h.hidden = false; };
+    if (!ku || !si) { goster('Kullanıcı adı ve şifreyi yazın.'); return; }
+    btn.disabled = true; h.hidden = true;
+    rpc('misafir_giris_kodsuz', { p_kullanici: ku, p_sifre: si }).then(function (r) {
+      if (!r || !r.kod) { btn.disabled = false; goster(r && r.hata === 'bekle' ? 'Çok fazla deneme yapıldı. Biraz bekleyip tekrar deneyin ya da rehberinizi arayın.' : 'Kullanıcı adı ya da şifre hatalı. Rehberinizin mesajındaki gibi yazın.'); return; }
+      return kafileGetir(r.kod).then(function (v) {
+        btn.disabled = false;
+        if (!v) { goster('Grubunuz şu an aktif değil. Rehberinize danışın.'); return; }
+        kisiEkle(r.kod, r.erisim);
+        S.kod = r.kod; S.veri = v; S.guncelleme = Date.now(); S.cevrimdisi = false; S.sekme = 'bugun';
+        yaz('kafile-kod', r.kod); yaz('kafile-veri-' + r.kod, { veri: v, zaman: S.guncelleme });
+        S.karsilama = !oku('kafile-karsilandi-' + r.kod, false);
+        $('kgSifre').value = ''; girisModu(false);
+        uygulamaGoster();
+      });
+    }).catch(function () { btn.disabled = false; goster('Bağlantı kurulamadı. İnternetinizi kontrol edip tekrar deneyin.'); });
   });
   function uygulamaGoster() { $('giris').hidden = true; $('uygulama').hidden = false; ciz(); window.scrollTo(0, 0); bildirimDurumu(); konumOtoYenile(); yarismaYukle(); biletYenile(); }
   function kafiledenCik() {

@@ -739,6 +739,10 @@ with sync_playwright() as p:
             ok = g.get('p_kod') == 'TEST-ABCDE' and g.get('p_kullanici') == 'denemei' and g.get('p_sifre') == 'denemei123'
             route.fulfill(status=200, body=json.dumps({'erisim': ER2, 'ad': 'Deneme Kişi İki'} if ok else {'hata': 'yanlis'}), headers=J)
         c.route('**/rest/v1/rpc/misafir_giris', giris)
+        def giris2(route, req):
+            g = json.loads(req.post_data or '{}'); ok = g.get('p_kullanici') == 'denemei' and g.get('p_sifre') == 'denemei123'
+            route.fulfill(status=200, body=json.dumps({'kod': 'TEST-ABCDE', 'erisim': ER2, 'ad': 'Deneme Kişi İki'} if ok else {'hata': 'yanlis'}), headers=J)
+        c.route('**/rest/v1/rpc/misafir_giris_kodsuz', giris2)
         return c
     # Yalnızca grup koduyla: bilet istenmiyor, kart yok
     c = bilet_baglam(); errs = []; pg = sayfa(c, errs, URL + '#TEST-ABCDE'); pg.wait_for_timeout(300)
@@ -789,6 +793,17 @@ with sync_playwright() as p:
     pg.click('.alt-menu [data-sekme="bugun"]'); pg.wait_for_timeout(200); pg.click('[data-eylem="cikis"]'); pg.wait_for_timeout(300)
     kalan = pg.evaluate("Object.keys(localStorage).filter(k => /^kafile-(kisi|bilet)-/.test(k))")
     kontrol(kalan == [], 'Biletlerim: gruptan çıkınca erişim kodları ve biletler telefondan siliniyor', kalan)
+    # Giriş ekranında grup kodu bilmeden kullanıcı adı + şifre
+    kontrol(pg.is_visible('#giris') and pg.is_visible('#kisiGirisAc') and not pg.is_visible('#kisiGirisForm'), 'Giriş ekranı: "Kullanıcı adı ve şifreyle giriş" seçeneği var')
+    pg.click('#kisiGirisAc'); pg.wait_for_timeout(150)
+    kontrol(pg.is_visible('#kgKullanici') and not pg.is_visible('#kodKutu') and not tasma(pg), 'Giriş ekranı: seçenekle kullanıcı adı / şifre formu açılıyor')
+    pg.fill('#kgKullanici', 'denemei'); pg.fill('#kgSifre', 'yanlis'); pg.click('#kgBtn'); pg.wait_for_timeout(400)
+    kontrol(pg.is_visible('#kgHata') and 'hatalı' in pg.inner_text('#kgHata') and pg.is_visible('#giris'), 'Giriş ekranı: yanlış şifrede uyarı, içeri girilmiyor')
+    pg.fill('#kgKullanici', 'DenemeI '); pg.fill('#kgSifre', 'denemei123'); pg.click('#kgBtn'); pg.wait_for_timeout(900)
+    kontrol(pg.is_visible('#uygulama') and pg.evaluate("localStorage.getItem('kafile-kod')") == '"TEST-ABCDE"' and 'Haremeyn' in pg.inner_text('#biletKarti') and not errs,
+            'Giriş ekranı: kullanıcı adı / şifreyle grup kodu yazmadan gruba ve kişinin biletlerine giriliyor', (pg.evaluate("localStorage.getItem('kafile-kod')"), errs))
+    pg.click('[data-eylem="cikis"]'); pg.wait_for_timeout(300)
+    kontrol(pg.is_visible('#kodKutu') and not pg.is_visible('#kisiGirisForm'), 'Giriş ekranı: çıkınca yine grup kodu ekranı geliyor')
     c.close()
     b.close()
 
