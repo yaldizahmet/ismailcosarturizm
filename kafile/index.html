@@ -618,6 +618,7 @@ details.tum[open] summary::after{content:'▴'}
       if (kalan.length !== l.length) yaz('kafile-kisi-' + S.kod, kalan); // gruptan çıkarılan kişinin kodu
       if (S.yeniKisi) { var y = r.filter(function (x) { return x.erisim === S.yeniKisi; })[0]; S.yeniKisi = null; if (y) bildir('Kişisel bağlantınız eklendi: ' + y.ad); }
       if (S.sekme === 'bugun' || S.sekme === 'biletler') ciz();
+      yarismaYukle();
     }).catch(function () {});
   }
   function tumBiletler() {
@@ -1089,7 +1090,15 @@ details.tum[open] summary::after{content:'▴'}
   function yrAnahtar(a) { return 'kafile-yr-' + a + '-' + S.kod; }
   function yrVeri() { return oku(yrAnahtar('veri'), null); }
   function yrCevaplar() { return oku(yrAnahtar('cevap'), {}); }
-  function yrAd() { return oku(yrAnahtar('ad'), ''); }
+  // Kullanıcı adıyla giriş yapılmışsa yarışma kişiye bağlı: ad kayıttaki ad, puan kişinin kaydında (telefon değişse de kalır)
+  function yrErisim() { return kisiler()[0] || null; }
+  function yrKisiAd() {
+    if (!yrErisim()) return '';
+    var v = yrVeri(); if (v && v.kisi) return v.kisi;
+    var kb = biletKayit(), ben = kb && kb.liste.filter(function (x) { return !x.cocuk && x.erisim === yrErisim(); })[0];
+    return ben ? ben.ad : '';
+  }
+  function yrAd() { return yrKisiAd() || oku(yrAnahtar('ad'), ''); }
   function yrHam() { var v = yrVeri(); return v && Array.isArray(v.sorular) ? v.sorular : []; }
   // Şehir etiketli sorular, grubun o gün bulunduğu şehre (otel giriş-çıkış tarihlerinden) göre öne alınır.
   // Plan turun tarihlerinden bir kez çıkarılır; böylece açılan sorular günden güne değişmez.
@@ -1132,7 +1141,7 @@ details.tum[open] summary::after{content:'▴'}
   function yarismaYukle() {
     if (!S.kod || yrYukleniyor) return;
     yrYukleniyor = true;
-    yrGonder().then(function () { return rpc('yarisma_getir', { p_kod: S.kod, p_oyuncu: anketCihaz() }); }).then(function (v) {
+    yrGonder().then(function () { return rpc('yarisma_getir', { p_kod: S.kod, p_oyuncu: anketCihaz(), p_erisim: yrErisim() }); }).then(function (v) {
       yrYukleniyor = false;
       if (!v || typeof v !== 'object' || !Array.isArray(v.sorular)) return;
       yaz(yrAnahtar('veri'), v);
@@ -1145,7 +1154,7 @@ details.tum[open] summary::after{content:'▴'}
   function yrGonder() {
     var kuyruk = oku(yrAnahtar('kuyruk'), []), ad = yrAd();
     if (!ad || (!kuyruk.length && !oku(yrAnahtar('ad-gonder'), false))) return Promise.resolve();
-    return rpc('yarisma_cevap', { p_kod: S.kod, p_oyuncu: anketCihaz(), p_ad: ad, p_cevaplar: kuyruk }).then(function (ok) {
+    return rpc('yarisma_cevap', { p_kod: S.kod, p_oyuncu: anketCihaz(), p_ad: ad, p_cevaplar: kuyruk, p_erisim: yrErisim() }).then(function (ok) {
       if (ok === true) { // gönderilenleri kuyruktan düş (bu arada eklenenler kalsın)
         var simdiki = oku(yrAnahtar('kuyruk'), []);
         yaz(yrAnahtar('kuyruk'), simdiki.slice(kuyruk.length)); sil(yrAnahtar('ad-gonder'));
@@ -1223,7 +1232,7 @@ details.tum[open] summary::after{content:'▴'}
       h += '</section>';
     }
     if (!once) h += '<p style="font-size:13px;color:var(--soluk);margin:-4px 2px 0;line-height:1.5">Sıralamayı yalnızca grubunuz görür.' + (yrAd() ? ' Adınız “' + esc(yrAd()) + '” olarak görünür.' : '') +
-      ' <button type="button" data-eylem="yarisma-ad" style="background:none;border:0;padding:0;font:inherit;color:var(--altin-yazi);font-weight:600;text-decoration:underline;cursor:pointer">' + (yrAd() ? 'Adımı değiştir' : 'Adımı yaz') + '</button></p>';
+      (yrKisiAd() ? ' Puanınız kaydınıza işlenir.</p>' : '') + (yrKisiAd() ? '' : ' <button type="button" data-eylem="yarisma-ad" style="background:none;border:0;padding:0;font:inherit;color:var(--altin-yazi);font-weight:600;text-decoration:underline;cursor:pointer">' + (yrAd() ? 'Adımı değiştir' : 'Adımı yaz') + '</button></p>');
     return h + '</div>';
   }
   function yrBasla() {

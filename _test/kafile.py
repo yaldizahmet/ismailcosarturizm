@@ -604,6 +604,19 @@ with sync_playwright() as p:
             'Eğlence: yolculuk başlamadan soru açılmıyor; Bugün\'de kart yok, Eğlence\'de "ilk günü açılacak" notu, puan kutusu yok, sıralama "yolculuk başlayınca"', errs)
     c.close()
     c = yr_baglam(); errs = []; pg = sayfa(c, errs, URL + '#TEST-ABCDE'); pg.wait_for_timeout(500)
+    # Kullanıcı adıyla girmiş misafir: ad sorulmaz, cevaplar kişiye bağlı gider
+    _cg = yr_baglam(); _cg.add_init_script("try{localStorage.setItem('kafile-kisi-TEST-ABCDE', JSON.stringify(['0123456789abcdef'])); localStorage.setItem('kafile-bilet-TEST-ABCDE', JSON.stringify({liste:[{erisim:'0123456789abcdef', ad:'Deneme Giriş', biletler:[], odalar:{}}], zaman: 1}))}catch(e){}")
+    _cg.route('**/rest/v1/rpc/biletlerim', lambda route, req: route.fulfill(status=200, body=json.dumps([{'erisim': '0123456789abcdef', 'ad': 'Deneme Giriş', 'biletler': [], 'odalar': {}}]), headers={'content-type': 'application/json', 'access-control-allow-origin': '*'}))
+    _gq = []; _cg.on('request', lambda r: _gq.append(json.loads(r.post_data or '{}')) if r.url.endswith('/rpc/yarisma_getir') else None)
+    e3 = []; p3 = sayfa(_cg, e3, URL + '#TEST-ABCDE'); p3.wait_for_timeout(600)
+    p3.click('.alt-menu [data-sekme="eglence"]'); p3.wait_for_timeout(300); p3.click('#yrBasla'); p3.wait_for_timeout(300)
+    _adsor = p3.locator('#yrAd').count()
+    p3.locator('[data-eylem="yarisma-cevap"]').first.click(); p3.wait_for_timeout(700)
+    _g = _cg.__gonderilen
+    kontrol(_adsor == 0 and _g and _g[-1].get('p_erisim') == '0123456789abcdef' and _g[-1].get('p_ad') == 'Deneme Giriş' and _gq and _gq[-1].get('p_erisim') == '0123456789abcdef'
+            and (p3.click('.alt-menu [data-sekme="eglence"]') or p3.wait_for_timeout(300) or True) and p3.locator('[data-eylem="yarisma-ad"]').count() == 0 and 'Puanınız kaydınıza işlenir' in p3.inner_text('#ekran') and not e3,
+            'Bilgi yarışması: kullanıcı adıyla girmiş misafire ad sorulmuyor; cevaplar ve puan kişinin kaydına gidiyor', (_adsor, _g[-1:] if _g else None, e3))
+    _cg.close()
     kontrol(pg.locator('.alt-menu [data-sekme="eglence"]').count() == 1 and pg.inner_text('.alt-menu [data-sekme="eglence"]').strip() == 'Bilgi' and 'Eğlence' not in pg.content() and pg.locator('.alt-menu [data-sekme="duyurular"]').count() == 0, 'Bilgi yarışması: alt menüde "Bilgi" sekmesi (Eğlence adı yok), Duyurular alt menüde değil')
     gs = pg.inner_text('#gununSorusu') if pg.locator('#gununSorusu').count() else ''
     kontrol('Deneme sorusu 1?' in gs and '1. sırada: Ayşe K.' in gs, 'Eğlence: Bugün ekranında "Günün sorusu" kartı (sıradaki soru ve grup lideri)', gs)

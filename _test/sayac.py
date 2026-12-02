@@ -31,6 +31,7 @@ kontrol(not adsiz, 'Ziyaretçi raporu: her rehber yazısının admin panelinde v
 kv = open(os.path.join(KOK, 'kvkk.html'), encoding='utf-8').read()
 kontrol('id="uygulama"' in kv and 'id="bildirim"' in kv and all(k in kv for k in ['Konum:', 'Bilgi yarışması:', 'Tur sonu anketi:', 'Bildirimler:', 'Ziyaret sayısı:', 'üçüncü kişilerle paylaşmaz']),
         'KVKK: misafir uygulaması bölümü konum, yarışma, anket, bildirim ve sayaç verisini anlatıyor')
+kontrol('puanlarınız adınızla kaydedilir' in kv and 'anketi her durumda isimsiz' in kv, 'KVKK: giriş yapınca yarışma puanının adla kaydedildiği, anketin isimsiz kaldığı yazıyor')
 kontrol('id="biletler"' in kv and 'Biletler:' in kv and 'kullanıcı adı ve şifrenizle' in kv and 'birlikte görünmesini eşleştirdiği' in kv and '15 yaşından küçük' not in kv,
         'KVKK: biletler (kişisel bağlantı / kullanıcı adı-şifre, birlikte görünen kişiler) anlatılıyor')
 
