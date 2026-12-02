@@ -681,7 +681,6 @@ details.tum[open] summary::after{content:'▴'}
     var k = biletKayit(), l = kisiler(), bugun = simdi().tarih;
     var h = '<header class="bas"><button type="button" class="geri" data-sekme="bugun">← Bugün</button><h1>Odam ve biletlerim</h1><div class="bas-alt">' + (!l.length ? 'Kişisel bilgilerinizi görmek için giriş yapın' : tumBiletler().length ? 'Gişede QR kodu okutun · parlaklığı artırın' : 'Oda ve bilet bilgileriniz') + '</div></header><div class="icerik">' + cevrimdisiSerit();
     if (!l.length) return h + girisFormu(false) + '</div>';
-    h += '<div style="display:flex;justify-content:flex-end;margin:-4px 2px 4px"><button type="button" class="btn-cizgi" id="kisiCikis" data-eylem="kisi-cikis" style="min-height:40px;padding:0 16px;font-size:14px">Çıkış yap</button></div>';
     if (!k) return h + '<p class="bos">Biletler yükleniyor… İnternet yoksa bağlantı gelince görünür.</p></div>';
     k.liste.forEach(function (x) {
       h += '<section class="bilet-kisi" style="margin-bottom:22px"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin:0 2px 8px"><h2 style="margin:0;font-size:19px">' + esc(x.ad) + '</h2>' +
@@ -708,7 +707,7 @@ details.tum[open] summary::after{content:'▴'}
     // "Başka kişi ekle" yalnızca admin izin verdiyse ya da grupta velisi seçilmemiş 15 yaş altı varsa
     var arkadas = k.liste.some(function (x) { return !x.cocuk && x.ekleyebilir; }); // admin izni ya da velisi seçilmemiş çocuk
     return h + (tumBiletler().length ? '<p class="kucuk-not">Biletler bu telefona kaydedildi; internet yokken de açılır.</p>' : '') +
-      (arkadas ? '<details id="kisiEkleAc" style="margin-top:8px"><summary style="cursor:pointer;font-weight:600;font-size:15px;color:var(--navy)">➕ Başka bir kişi ekle (eşiniz, çocuğunuz)</summary><div style="margin-top:10px">' + girisFormu(true) + '</div></details>' : '') + '</div>';
+      (arkadas ? '<details id="kisiEkleAc" style="margin-top:8px"><summary style="cursor:pointer;font-weight:600;font-size:15px;color:var(--navy)">➕ Başka bir kişi ekle (eşiniz, çocuğunuz)</summary><div style="margin-top:10px">' + girisFormu(true) + '</div></details>' : '') + '<div style="text-align:center;margin-top:28px"><button type="button" class="cikis" id="kisiCikis" data-eylem="kisi-cikis">Çıkış yap</button></div></div>';
   }
 
   // ── okunmamış duyuru ──
