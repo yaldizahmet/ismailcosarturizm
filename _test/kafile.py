@@ -798,6 +798,10 @@ with sync_playwright() as p:
     pg.click('.alt-menu [data-sekme="bugun"]'); pg.wait_for_timeout(200); pg.click('#biletKarti'); pg.wait_for_timeout(300)
     kontrol(c.__bilet[-1].get('p_erisim') == [ER1, ER2] and pg.locator('.bilet-kisi').count() == 3 and pg.locator('.bilet').count() == 3 and pg.locator('.bilet .bilet-resim').count() >= 1,
             'Biletlerim: eşin linki aynı telefonda açılınca iki kişinin biletleri birlikte; QR\'ı okunamayan bilet resimle gösteriliyor', c.__bilet[-1:])
+    pg.locator('img.bilet-resim:visible').first.click(); pg.wait_for_timeout(200)
+    _ok = pg.is_visible('#resimBuyuk img') and (pg.locator('#resimBuyuk img').bounding_box() or {}).get('width', 0) >= 380
+    pg.click('#resimKapat'); pg.wait_for_timeout(150)
+    kontrol(_ok and pg.locator('#resimBuyuk').count() == 0, 'Biletlerim: bilet resmine dokununca tam ekran büyüyor, × ile kapanıyor')
     # Çevrimdışı
     c.__kopuk = True; pg.reload(wait_until='domcontentloaded'); pg.wait_for_timeout(800)
     pg.click('#biletKarti'); pg.wait_for_timeout(300)

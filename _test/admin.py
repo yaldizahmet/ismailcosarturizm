@@ -870,6 +870,12 @@ with sync_playwright() as p:
     tp.locator('.bilet-satir[data-kat="801"] .bilet-sil').click(); tp.wait_for_timeout(400)
     sl = [i for i in tp.evaluate('window.__islem') if i['tablo'] == 'kafile_biletler' and i['tur'] == 'delete']
     kontrol(sl and sl[0]['filtre'] == [['id', bid]], 'Biletler: × ile yalnızca o bilet siliniyor', sl)
+    tp.fill('#bl_tarih', '2027-12-17'); tp.set_input_files('#bl_dosya', [os.path.join(HERE, 'dosya', 'deneme_kisi_bir_tren.gif')]); tp.wait_for_timeout(1500)
+    tp.evaluate("window.__islem = []; window.__onay = []; window.confirm = function(m){ window.__onay.push(m); return false; }; 0")
+    tp.click('#biletKaydetBtn'); tp.wait_for_timeout(300); on = tp.evaluate('window.__onay')
+    kontrol(on and 'grubun tarihleri dışında' in on[0] and not [i for i in tp.evaluate('window.__islem') if i['tablo'] == 'kafile_biletler'],
+            'Biletler: grubun tarihleri dışındaki tarihte (ör. yanlış yıl) kaydetmeden önce uyarıyor', on)
+    tp.evaluate("window.confirm = function(m){ window.__onay.push(m); return true; }; 0")
     tp.set_viewport_size({'width': 390, 'height': 844}); tp.wait_for_timeout(200)
     kontrol(tp.evaluate('document.documentElement.scrollWidth') <= 391, 'Biletler: telefonda sayfa taşmıyor')
     tp.close()

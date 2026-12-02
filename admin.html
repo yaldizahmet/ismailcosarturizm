@@ -1467,6 +1467,8 @@ async function biletleriKaydet() {
   const yb = KT.yeniBilet || [];
   if (yb.some(b => !b.katId)) { toast('❌ Her biletin kime ait olduğunu seçin', 'error'); return; }
   if (!KT.blBaslik && !KT.blTarih) { toast('❌ Başlık ya da tarih yazın (ör. Haremeyn treni · 17 Aralık)', 'error'); return; }
+  const kb = KT.kafile.baslangic, kbi = KT.kafile.bitis || KT.kafile.baslangic;
+  if (KT.blTarih && kb && (KT.blTarih < kb || KT.blTarih > kbi) && !confirm(`⚠️ Bilet tarihi (${kisaTarih(KT.blTarih)} ${KT.blTarih.slice(0, 4)}) grubun tarihleri dışında (${kisaTarih(kb)} – ${kisaTarih(kbi)} ${kbi.slice(0, 4)}). Yıl ya da gün yanlış olabilir.\n\nYine de kaydedilsin mi?`)) return;
   const uyusmaz = yb.filter(biletUyusmaz);
   if (uyusmaz.length && !confirm('⚠️ ' + uyusmaz.map(b => { const x = KT.liste.find(y => String(y.kat.id) === String(b.katId)); return 'Bilette ' + b.ocr.yazi + ' yazıyor, seçilen kişi: ' + (x ? x.m.ad : '?'); }).join('\n⚠️ ') + '\n\nYine de kaydedilsin mi?')) return;
   const satirlar = yb.map(b => ({ katilimci_id: +b.katId, tur: KT.blTur || 'tren', baslik: KT.blBaslik || '', tarih: KT.blTarih || null, saat: KT.blSaat || null, qr: b.qr || null, resim: b.resim }));

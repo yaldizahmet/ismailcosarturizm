@@ -699,7 +699,8 @@ details.tum[open] summary::after{content:'▴'}
           '<div style="font-size:14px;color:var(--yazi2);margin-bottom:10px">' + (b.tarih ? esc(tarihYaz(b.tarih)) : '') + (b.saat ? ' · ' + esc(b.saat) : '') + '</div>' +
           (svg ? '<div class="bilet-qr" style="background:#fff;border-radius:12px;padding:10px;width:100%;max-width:320px;margin:0 auto;box-sizing:border-box">' + svg + '</div>' : '') +
           (b.resim ? (svg ? '<details style="margin-top:10px"><summary style="cursor:pointer;font-size:14px;color:var(--yazi2)">Bilet resmini göster</summary>' : '') +
-            '<img class="bilet-resim" src="' + esc(b.resim) + '" alt="Bilet" style="display:block;width:100%;max-width:420px;margin:' + (svg ? '10px' : '0') + ' auto 0;border-radius:10px">' + (svg ? '</details>' : '') : '') +
+            '<img class="bilet-resim" data-eylem="resim-buyut" src="' + esc(b.resim) + '" alt="Bilet (büyütmek için dokunun)" style="display:block;width:100%;max-width:420px;margin:' + (svg ? '10px' : '0') + ' auto 0;border-radius:10px;cursor:zoom-in">' +
+            '<div style="text-align:center;font-size:13px;color:var(--yazi2);margin-top:6px">🔍 Büyütmek için resme dokunun</div>' + (svg ? '</details>' : '') : '') +
           '</article>';
       });
       h += '</section>';
@@ -1776,6 +1777,15 @@ details.tum[open] summary::after{content:'▴'}
     else if (ey === 'anket-duzelt') anketDuzelt();
     else if (ey === 'program-gonder') programGonder(t.getAttribute('data-kapsam'));
     else if (ey === 'karsilama-bitti') { S.karsilama = false; yaz('kafile-karsilandi-' + S.kod, true); S.sekme = 'bugun'; ciz(); window.scrollTo(0, 0); }
+    else if (ey === 'resim-buyut') {
+      var ort = document.createElement('div'); ort.id = 'resimBuyuk'; ort.setAttribute('role', 'dialog'); ort.setAttribute('aria-label', 'Bilet resmi');
+      ort.style.cssText = 'position:fixed;inset:0;z-index:9999;background:#000;overflow:auto;-webkit-overflow-scrolling:touch;touch-action:pinch-zoom pan-x pan-y';
+      ort.innerHTML = '<button type="button" id="resimKapat" aria-label="Kapat" style="position:fixed;top:12px;right:12px;z-index:2;width:48px;height:48px;border-radius:24px;border:0;background:rgba(255,255,255,.92);font-size:26px;line-height:1">×</button>' +
+        '<img src="' + t.getAttribute('src') + '" alt="Bilet" style="display:block;width:100%;height:auto;min-height:100%;object-fit:contain;background:#fff">';
+      document.body.appendChild(ort);
+      $('resimKapat').addEventListener('click', function () { ort.remove(); });
+      return;
+    }
     else if (ey === 'bilet-goster') {
       var bid = t.getAttribute('data-bilet'); S.sekme = 'biletler'; ciz();
       var hedef = document.querySelector('.bilet[data-bilet="' + bid + '"]');
