@@ -221,7 +221,7 @@
 
   /* ---------- Arayüz ---------- */
   var css = ''
-    + '#caBtn{position:fixed;right:28px;bottom:96px;z-index:998;width:56px;height:56px;border-radius:50%;border:0;cursor:pointer;background:#0B1F3A;color:#E8C46A;box-shadow:0 4px 18px rgba(11,31,58,.4);display:flex;align-items:center;justify-content:center;transition:transform .2s}'
+    + '#caBtn{position:fixed;right:28px;bottom:96px;z-index:998;width:56px;height:56px;border-radius:50%;border:0;cursor:pointer;background:#0B1F3A;color:#E8C46A;border:2.5px solid #C9972B;box-sizing:border-box;box-shadow:0 4px 18px rgba(11,31,58,.4);display:flex;align-items:center;justify-content:center;transition:transform .2s}'
     + '#caBtn:hover{transform:scale(1.07)}'
     + '#caBtn .ca-ipucu{position:absolute;right:66px;white-space:nowrap;background:#fff;color:#0B1F3A;font:600 13px/1 inherit;padding:9px 12px;border-radius:10px;box-shadow:0 4px 16px rgba(0,0,0,.15);pointer-events:none}'
     + '#caPanel{position:fixed;right:28px;bottom:96px;z-index:8500;width:370px;max-width:calc(100vw - 32px);height:560px;max-height:calc(100vh - 120px);background:#fff;border-radius:18px;box-shadow:0 18px 60px rgba(0,0,0,.28);display:none;flex-direction:column;overflow:hidden;font-family:inherit}'
