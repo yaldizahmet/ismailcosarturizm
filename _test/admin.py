@@ -879,6 +879,25 @@ with sync_playwright() as p:
     tp.set_viewport_size({'width': 390, 'height': 844}); tp.wait_for_timeout(200)
     kontrol(tp.evaluate('document.documentElement.scrollWidth') <= 391, 'Biletler: telefonda sayfa taşmıyor')
     tp.close()
+    # Yarışma puan listesi
+    yp = b.new_page(viewport={'width': 1300, 'height': 900}); errs = []
+    yp.on('pageerror', lambda e: errs.append(str(e)[:160]))
+    yp.route('**cdn.jsdelivr.net/npm/@supabase/**', lambda r, q: r.fulfill(status=200, body=SAHTE, headers={'content-type': 'application/javascript'}))
+    yp.route(re.compile(r'^https?://(?!localhost)'), lambda r, q: r.abort() if 'jsdelivr' not in q.url else r.fallback())
+    yp.goto(BASE + 'admin.html', wait_until='domcontentloaded'); yp.wait_for_timeout(400)
+    yp.evaluate("""window.__DB.kafileler = [{ id: 'k9', kod: 'YR-TEST1', ad: 'Yarışma Grubu', aktif: true, tur_turu: 'umre', yarisma_konusu: 'umre', baslangic: '2026-12-10', bitis: '2026-12-20', oteller: [], program: [] }];
+      window.__DB.yarisma_oyuncular = [{ kafile_id: 'k9', oyuncu: 'kisi-000001', ad: 'Deneme Kayıtlı', katilimci_id: 1 }, { kafile_id: 'k9', oyuncu: 'cihazabcdefgh', ad: 'Takma <b>Ad</b>', katilimci_id: null }, { kafile_id: 'k9', oyuncu: 'cihazbos12345', ad: 'Hiç Oynamadı', katilimci_id: null }];
+      window.__DB.yarisma_cevaplar = [{ kafile_id: 'k9', oyuncu: 'kisi-000001', dogru: true, zaman: '2026-12-11T08:00:00Z' }, { kafile_id: 'k9', oyuncu: 'kisi-000001', dogru: true, zaman: '2026-12-11T09:00:00Z' }, { kafile_id: 'k9', oyuncu: 'kisi-000001', dogru: false, zaman: '2026-12-11T10:00:00Z' },
+        { kafile_id: 'k9', oyuncu: 'cihazabcdefgh', dogru: true, zaman: '2026-12-11T07:00:00Z' }];
+      sekmeAc('kafile'); renderKafileler();""")
+    yp.wait_for_timeout(600)
+    kontrol(yp.locator('.yarisma-btn').count() == 1, 'Yarışma listesi: yarışması açık grupta "🏆 Yarışma" düğmesi var', errs)
+    yp.click('.yarisma-btn'); yp.wait_for_timeout(500)
+    rows = yp.locator('.yarisma-satir')
+    kontrol(rows.count() == 2 and 'Deneme Kayıtlı' in rows.nth(0).inner_text() and 'kayıtlı' in rows.nth(0).inner_text() and '20' in rows.nth(0).inner_text() and '2 / 3' in rows.nth(0).inner_text()
+            and 'Takma <b>Ad</b>' in rows.nth(1).inner_text() and 'takma ad' in rows.nth(1).inner_text() and 'Hiç Oynamadı' not in yp.inner_text('#sayfa-kafile') and not errs,
+            'Yarışma listesi: puana göre sıralı, kayıtlı/takma ad ayrımı, doğru/cevap sayısı; hiç oynamayan yok', [rows.nth(i).inner_text() for i in range(rows.count())])
+    yp.close()
 
     b.close()
 

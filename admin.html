@@ -836,6 +836,7 @@ async function renderKafileler() {
         <button class="btn btn-navy" onclick="kafileDuzenle('${k.id}')">Düzenle</button>
         <button class="btn btn-gold" onclick="kafileDuyurular('${k.id}')">📢 Duyurular</button>
         <button class="btn btn-navy" onclick="kafileKatilimcilar('${k.id}')">👥 Katılımcılar (<span class="katilimci-sayisi">${katSay[k.id] || 0}</span>)</button>
+        ${k.yarisma_konusu && ROL !== 'rehber' ? `<button class="btn btn-navy yarisma-btn" onclick="kafileYarisma('${k.id}')">🏆 Yarışma</button>` : ''}
         <button class="btn btn-navy anket-btn" onclick="kafileAnket('${k.id}')">📝 Anket${anketOzet[k.id] ? ' (' + anketOzet[k.id].n + ' · ' + ondalik(anketOzet[k.id].t / anketOzet[k.id].n) + '★)' : ''}</button>
         <a class="btn" style="background:#25D366;color:#fff;text-decoration:none;display:inline-flex;align-items:center;justify-content:center" target="_blank" rel="noopener" title="Uygulama linkini WhatsApp’ta misafirlere gönderin" href="https://wa.me/?text=${encodeURIComponent(kafilePaylasMetni(k))}">📲 Misafirlere linki gönder</a>
         <button class="btn btn-red" onclick="kafileSil('${k.id}')">Sil</button>
@@ -1112,6 +1113,33 @@ async function kafileAnket(id) {
         <div style="margin-top:4px;white-space:pre-wrap">${esc(x.yorum)}</div></div>`).join('') : '<p style="color:#666;font-size:14px">Yorum yazan olmadı.</p>'}</div>`
     : '<div class="card" style="color:#666">Henüz yanıt yok.</div>'}
     <div class="card" style="font-size:12.5px;color:#777;line-height:1.6">Anket, misafir uygulamasının Bugün ekranında <b>dönüş gününden itibaren</b> çıkar (${kafileTarih(k.bitis)}). Yanıtlar isimsizdir; her telefon bir yanıt verebilir. Rehberler bu sayfayı görmez.</div>`;
+}
+// Bilgi yarışması puan listesi (tur sonu ödülü için). Giriş yapmış misafir kayıttaki adıyla, diğerleri yazdıkları takma adla görünür.
+async function kafileYarisma(id) {
+  const el = document.getElementById('sayfa-kafile');
+  el.innerHTML = '<div class="loading">⏳ Yükleniyor...</div>';
+  const [{ data: k }, { data: oy, error: e1 }, { data: ce, error: e2 }] = await Promise.all([
+    sb.from('kafileler').select('*').eq('id', id).single(),
+    sb.from('yarisma_oyuncular').select('*').eq('kafile_id', id),
+    sb.from('yarisma_cevaplar').select('oyuncu,dogru,zaman').eq('kafile_id', id)]);
+  if (!k || e1 || e2) { toast('❌ Yarışma okunamadı', 'error'); renderKafileler(); return; }
+  const t = (oy || []).map(o => {
+    const c = (ce || []).filter(x => x.oyuncu === o.oyuncu), d = c.filter(x => x.dogru);
+    const son = d.reduce((m, x) => (!m || x.zaman > m ? x.zaman : m), null);
+    return { ad: o.ad, kayitli: o.katilimci_id != null, cevap: c.length, dogru: d.length, puan: 10 * d.length, son };
+  }).filter(r => r.cevap > 0).sort((a, b) => b.puan - a.puan || String(a.son || '9').localeCompare(String(b.son || '9')));
+  let sira = 0, onceki = null;
+  t.forEach((r, i) => { if (r.puan !== onceki) { sira = i + 1; onceki = r.puan; } r.sira = sira; });
+  const saat = z => z ? new Date(z).toLocaleString('tr-TR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '—';
+  el.innerHTML = `
+    <div class="header"><h2>🏆 ${esc(k.ad)} – Bilgi yarışması</h2><button class="btn btn-navy" onclick="renderKafileler()">← Gruplar</button></div>
+    ${t.length ? `<div class="card"><h3>${t.length} yarışmacı</h3><div style="overflow-x:auto"><table class="fiyat-tablo yarisma-tablo">
+      <thead><tr><th>Sıra</th><th>Ad</th><th>Doğru / cevap</th><th>Puan</th><th>Son doğru cevap</th></tr></thead><tbody>
+      ${t.map(r => `<tr class="yarisma-satir"><td style="font-weight:700">${r.puan > 0 && ['🥇', '🥈', '🥉'][r.sira - 1] || r.sira}</td>
+        <td>${esc(r.ad)} ${r.kayitli ? '<span title="Kullanıcı adıyla giriş yapmış misafir" style="font-size:11.5px;background:#e7f5ec;color:#1a7f37;border-radius:10px;padding:1px 8px;margin-left:4px">kayıtlı</span>' : '<span title="Kendi yazdığı ad (takma ad olabilir)" style="font-size:11.5px;background:#f1f1f1;color:#777;border-radius:10px;padding:1px 8px;margin-left:4px">takma ad</span>'}</td>
+        <td>${r.dogru} / ${r.cevap}</td><td style="font-weight:700">${r.puan}</td><td style="white-space:nowrap">${saat(r.son)}</td></tr>`).join('')}
+      </tbody></table></div></div>` : '<div class="card" style="color:#666">Henüz cevap veren yok. Sorular yolculuğun ilk günü açılır.</div>'}
+    <div class="card" style="font-size:12.5px;color:#777;line-height:1.6">Her doğru cevap 10 puan. Eşit puanda o puana önce ulaşan üstte. “Kayıtlı” misafirler kullanıcı adıyla giriş yapanlardır; adları kayıttaki addır. “Takma ad” olanlar giriş yapmadan oynayıp kendi yazdıkları adla görünür, kim olduklarını sistem bilemez.</div>`;
 }
 async function kafileDuyurular(id) {
   const el = document.getElementById('sayfa-kafile');
