@@ -18,6 +18,8 @@ Sonuç "TEMİZ" değilse yayına alma. Yeni bir buton, form, sayfa ya da `onclic
 
 ## Notlar
 
+- Misafir uygulaması (`kafile/`) Aralık 2026'dan beri gerçek kullanımda: zorunlu olmadıkça (hata, güvenlik, Ahmet/Ümit Bey'in açık isteği) misafir ekranlarında değişiklik yapma. Gerekirse önce sor.
+
 - Repo public olmak zorunda (ücretsiz GitHub Pages).
 - `_` ve `.` ile başlayan klasörler yayınlanmaz; `.md` dosyalarını köke koyma (Jekyll onları sayfaya çevirir).
 - İçerik ve politika kararları Ümit Bey'den gelir; onaylanmamış iddia (lisans, sayı, taahhüt) ekleme.
