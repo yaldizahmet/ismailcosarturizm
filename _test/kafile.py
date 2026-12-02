@@ -772,7 +772,12 @@ with sync_playwright() as p:
     kontrol('Oda 256' in _kt and 'Deneme Kişi Bir' in _kt and 'Haremeyn' in _kt, 'Odam ve biletlerim: giriş yapan kişinin Bugün kartında adı, oda numarası ve sıradaki bileti görünüyor', _kt)
     _yer = pg.evaluate("[...document.querySelectorAll('#biletKarti > span')].map(e => { const r = e.getBoundingClientRect(); return [Math.round(r.left), Math.round(r.right), Math.round(r.top + r.height / 2)]; })")
     kontrol(len(_yer) == 3 and _yer[0][1] <= _yer[1][0] and _yer[1][1] <= _yer[2][0] and abs(_yer[0][2] - _yer[2][2]) < 4, 'Biletlerim: Bugün\'deki kart yan yana düzende (simge solda, yazı ortada, ok sağda)', _yer)
-    pg.click('#kisiIkon'); pg.wait_for_timeout(300)
+    pg.click('#kisiIkon'); pg.wait_for_timeout(200)
+    kontrol(pg.is_visible('#profilMenu') and 'Deneme Kişi Bir' in pg.inner_text('#profilMenu') and 'Odam ve biletlerim' in pg.inner_text('#profilMenu') and pg.is_visible('#pmCikis'),
+            'Profil menüsü: simgeye dokununca ad, "Odam ve biletlerim" ve "Çıkış yap" çıkıyor')
+    pg.mouse.click(20, 700); pg.wait_for_timeout(200)
+    kontrol(pg.locator('#profilMenu').count() == 0, 'Profil menüsü: dışarı dokununca kapanıyor')
+    pg.click('#kisiIkon'); pg.wait_for_timeout(150); pg.click('#profilMenu [data-sekme="biletler"]'); pg.wait_for_timeout(300)
     kontrol(pg.locator('.bilet-kisi').count() == 2 and pg.locator('.bilet-qr svg').count() == 2 and 'Deneme Kişi Bir' in pg.inner_text('#ekran') and 'Deneme Kişi İki' not in pg.inner_text('#ekran') and not tasma(pg),
             'Biletlerim: yalnızca linki açılan kişinin ve 15 yaş altı çocuğunun biletleri, QR kodlar çiziliyor, taşma yok', errs)
     kontrol(pg.locator('#kisiEkleAc #misafirGiris').count() == 1, 'Odam ve biletlerim: ekleme izni olan kişide "Başka bir kişi ekle" çıkıyor')
@@ -815,7 +820,7 @@ with sync_playwright() as p:
     _bp = c.new_page(); _bp.add_init_script("try{localStorage.setItem('kafile-karsilandi-TEST-ABCDE','true')}catch(e){}")
     _bp.goto(URL + '#TEST-ABCDE~aaaaaaaaaaaaaaaa', wait_until='domcontentloaded'); _bp.wait_for_timeout(800)
     _bp.evaluate("localStorage.setItem('kafile-kisi-TEST-ABCDE', JSON.stringify(['aaaaaaaaaaaaaaaa'])); 0"); _bp.reload(wait_until='domcontentloaded'); _bp.wait_for_timeout(800)
-    _bp.click('#kisiIkon'); _bp.wait_for_timeout(300); _bt = _bp.inner_text('#ekran')
+    _bp.click('#biletKarti'); _bp.wait_for_timeout(300); _bt = _bp.inner_text('#ekran')
     kontrol('205' in _bt and 'Gişede QR' not in _bt and 'internet yokken de açılır' not in _bt and 'Oda ve bilet bilgileriniz' in _bt, 'Odam ve biletlerim: bileti olmayan kişide QR ve "kaydedildi" notları çıkmıyor', _bt[:160])
     _bp.close(); pg.bring_to_front()
     # Programda tren satırında "Biletimi göster"
@@ -832,7 +837,7 @@ with sync_playwright() as p:
     c2.close()
     # Kişisel çıkış: grup açık kalır, kişisel bilgiler silinir
     pg.click('.alt-menu [data-sekme="bugun"]'); pg.wait_for_timeout(200); pg.click('#biletKarti'); pg.wait_for_timeout(300)
-    pg.click('#kisiCikis'); pg.wait_for_timeout(300)
+    pg.click('#kisiIkon'); pg.wait_for_timeout(150); pg.click('#pmCikis'); pg.wait_for_timeout(300)
     kontrol(pg.is_visible('#uygulama') and pg.evaluate("localStorage.getItem('kafile-kisi-TEST-ABCDE')") is None and 'giriş yapın' in pg.inner_text('#biletKarti') and 'Oda' not in pg.inner_text('#biletKarti').replace('Odam', ''),
             'Odam ve biletlerim: "Çıkış yap" kişisel bilgileri siliyor, grup programı açık kalıyor')
     pg.goto(URL + '#TEST-ABCDE~' + ER2, wait_until='domcontentloaded'); pg.wait_for_timeout(800)
