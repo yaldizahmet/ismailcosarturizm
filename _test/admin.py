@@ -810,7 +810,7 @@ with sync_playwright() as p:
     tp.goto(BASE + 'admin.html', wait_until='domcontentloaded'); tp.wait_for_timeout(400)
     tp.evaluate("""window.__DB.kafileler = [{ id: 'k8', kod: 'ARALIK-TTTTT', ad: 'Aralık Umre', aktif: true, tur_turu: 'umre', baslangic: '2026-12-10', bitis: '2026-12-20', oteller: [{ sehir: 'Mekke', ad: 'A', giris: '2026-12-10', cikis: '2026-12-17' }], program: [] }];
       window.__DB.musteriler = [{ id: 'm81', ad: 'Deneme Kişi Bir', telefon: '0532 111 22 33', dogum_tarihi: '1970-01-01' }, { id: 'm82', ad: 'Deneme Çocuk', telefon: null, dogum_tarihi: '2016-05-01' }, { id: 'm83', ad: 'Deneme Kişi Üç', telefon: '', dogum_tarihi: null }];
-      window.__DB.kafile_katilimcilar = [{ id: 801, kafile_id: 'k8', musteri_id: 'm81', erisim: 'aaaaaaaaaaaaaaaa', kullanici_adi: 'denemeb', sifre: 'denemeb123', odalar: {} }, { id: 802, kafile_id: 'k8', musteri_id: 'm82', erisim: 'bbbbbbbbbbbbbbbb', odalar: {} }, { id: 803, kafile_id: 'k8', musteri_id: 'm83', erisim: 'cccccccccccccccc', odalar: {} }];
+      window.__DB.kafile_katilimcilar = [{ id: 801, kafile_id: 'k8', musteri_id: 'm81', erisim: 'aaaaaaaaaaaaaaaa', kullanici_adi: 'denemeb', sifre: 'denemeb123', son_giris: '2026-12-02T18:10:00Z', odalar: {} }, { id: 802, kafile_id: 'k8', musteri_id: 'm82', erisim: 'bbbbbbbbbbbbbbbb', odalar: {} }, { id: 803, kafile_id: 'k8', musteri_id: 'm83', erisim: 'cccccccccccccccc', odalar: {} }];
       window.__DB.kafile_biletler = []; sekmeAc('kafile'); kafileKatilimcilar('k8');""")
     tp.wait_for_timeout(500); tp.click('#biletModuBtn'); tp.wait_for_timeout(300)
     yet = tp.locator('.bilet-satir[data-kat="801"]'); coc = tp.locator('.bilet-satir[data-kat="802"]'); ucu = tp.locator('.bilet-satir[data-kat="803"]')
@@ -823,6 +823,8 @@ with sync_playwright() as p:
     kontrol(coc.locator('a.kisisel-link').count() == 0 and coc.locator('.link-kopyala').count() == 1 and 'yaş' not in coc.inner_text() and ucu.locator('.link-kopyala').count() == 1,
             'Biletler: yaş kuralı yok; telefonu olmayana yalnızca "Kopyala"', coc.inner_text()[:80])
     kontrol(yet.locator('.ekleyebilir-sec').count() == 1, 'Biletler: "Başkasını ekleyebilir" kutusu var')
+    kontrol(yet.locator('.son-giris .giris-var').count() == 1 and '2 Ara' in yet.locator('.son-giris').text_content() and ucu.locator('.son-giris .giris-yok').count() == 1,
+            'Biletler: "Son giriş" sütunu giriş yapanı tarihle, girmeyeni "Henüz girmedi" gösteriyor', (yet.locator('.son-giris').text_content(), ucu.locator('.son-giris').text_content()))
     tp.evaluate('window.__islem = []'); yet.locator('.ekleyebilir-sec').check(); tp.wait_for_timeout(300)
     ek_up = [i for i in tp.evaluate('window.__islem') if i['tablo'] == 'kafile_katilimcilar' and i['tur'] == 'update']
     kontrol(ek_up and ek_up[0]['veri'] == {'ekleyebilir': True} and ek_up[0]['filtre'] == [['id', 801]], 'Biletler: "Başkasını ekleyebilir" işaretlenince kaydediliyor', ek_up)

@@ -1241,6 +1241,11 @@ function odaBilgi(odalar, a) {
   return b;
 }
 function tipOku(t) { t = String(t || '').replace(/\s*\/\s*/g, '/').replace(/\s+/g, ' ').trim(); const n = t.match(/^(\d)\s*(kişilik|kisilik|k)?$/i); return n ? (n[1] === '1' ? 'Tek kişilik' : n[1] + ' kişilik') : t; }
+function sonGirisYaz(t) {
+  if (!t) return '<span class="giris-yok" style="color:#999">Henüz girmedi</span>';
+  const d = new Date(t), ay = ['Oca','Şub','Mar','Nis','May','Haz','Tem','Ağu','Eyl','Eki','Kas','Ara'][d.getMonth()];
+  return `<span class="giris-var" style="color:#1a7f37" title="${esc(d.toLocaleString('tr-TR'))}">✓ ${d.getDate()} ${ay} ${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}</span>`;
+}
 function kisaTarih(t) { return t ? t.slice(8, 10) + '.' + t.slice(5, 7) : ''; }
 function odaOzet(b, tarihli) {
   const p = [b.no ? 'Oda ' + b.no : '', b.tip].filter(Boolean).join(' · ');
@@ -1403,11 +1408,12 @@ function biletPanelHtml() {
           <button class="btn btn-red" style="padding:5px 10px" onclick="biletAlanlariOku();KT.yeniBilet.splice(${i},1);katilimciCiz()">✕</button></div>`).join('')}</div>
         <div style="margin-top:10px"><button class="btn btn-gold" id="biletKaydetBtn" onclick="biletleriKaydet()">💾 ${yb.length} bileti kaydet</button></div>` : ''}</div>
     </div>
-    <div style="overflow-x:auto"><table class="fiyat-tablo bilet-tablo"><thead><tr><th>Ad soyad</th><th>Biletler</th><th>Kullanıcı adı / şifre</th><th>Kişisel link</th><th title="Giriş yapınca başka kişileri (eşi, çocuğu) kendi telefonuna ekleyebilir">Başkasını ekleyebilir</th></tr></thead><tbody>
+    <div style="overflow-x:auto"><table class="fiyat-tablo bilet-tablo"><thead><tr><th>Ad soyad</th><th>Biletler</th><th>Kullanıcı adı / şifre</th><th title="Kişisel linki ya da kullanıcı adıyla uygulamayı en son ne zaman açtı">Son giriş</th><th>Kişisel link</th><th title="Giriş yapınca başka kişileri (eşi, çocuğu) kendi telefonuna ekleyebilir">Başkasını ekleyebilir</th></tr></thead><tbody>
       ${KT.liste.map(x => { const bl = (KT.biletler || []).filter(b => b.katilimci_id === x.kat.id).sort((a, b) => String(a.tarih || '') .localeCompare(String(b.tarih || '')) || String(a.saat || '').localeCompare(String(b.saat || ''))); const tel = waTel(x.m.telefon);
         return `<tr class="bilet-satir" data-kat="${x.kat.id}"><td style="white-space:nowrap">${esc(x.m.ad)}</td>
           <td>${bl.length ? bl.map(b => `<span class="bilet-cip" style="display:inline-flex;align-items:center;gap:6px;background:#eef2f9;border-radius:14px;padding:3px 4px 3px 10px;margin:2px;font-size:12.5px">${BILET_TURLERI[b.tur] ? BILET_TURLERI[b.tur].split(' ')[0] : '🎫'} ${esc(b.baslik || 'Bilet')}${b.tarih ? ' · ' + kisaTarih(b.tarih) : ''}${b.saat ? ' ' + esc(b.saat) : ''}${b.qr ? '' : ' <span title="QR okunamadı">⚠️</span>'}<button class="bilet-sil" title="Bileti sil" onclick="biletSil(${b.id})" style="border:0;background:#fff;border-radius:50%;width:20px;height:20px;cursor:pointer;line-height:1">×</button></span>`).join('') : '<span style="color:#999;font-size:12.5px">—</span>'}</td>
           <td class="giris-bilgi" style="white-space:nowrap;font-family:ui-monospace,Menlo,monospace;font-size:13px">${cocukMu(x) && x.kat.veli_id ? '<span style="color:#999;font-family:inherit">—</span>' : esc(x.kat.kullanici_adi || '') + '<br><span style="color:#555">' + esc(x.kat.sifre || '') + '</span>'}</td>
+          <td class="son-giris" style="white-space:nowrap;font-size:12.5px">${cocukMu(x) ? '<span style="color:#999">—</span>' : sonGirisYaz(x.kat.son_giris)}</td>
           <td style="white-space:nowrap">${cocukMu(x) ? `<div class="veli-hucre" style="font-size:12.5px;color:#555">🔗 ${esc((KT.liste.find(y => y.kat.id === x.kat.veli_id) || { m: { ad: '?' } }).m.ad)} ile birlikte görünür <button class="btn btn-navy veli-kaldir" style="padding:2px 8px;font-size:12px;margin-left:4px" onclick="veliAta(${x.kat.id}, '')">Ayır</button></div>` : `${tel ? `<a class="btn kisisel-link" style="background:#25D366;color:#fff;text-decoration:none;padding:5px 10px" target="_blank" rel="noopener" href="https://wa.me/${tel}?text=${encodeURIComponent(kisiselMesaj(x))}">📲 Gönder</a>` : ''} <button class="btn btn-navy link-kopyala" style="padding:5px 10px" onclick="kisiselLinkKopyala(${x.kat.id})">📋 Kopyala</button>${cocuklari(x).length ? `<div style="font-size:12px;color:#555;margin-top:4px">+ ${cocuklari(x).map(y => esc(y.m.ad)).join(', ')}</div>` : ''}`}</td>
           <td style="text-align:center">${cocukMu(x) ? '' : `<input type="checkbox" class="ekleyebilir-sec" ${x.kat.ekleyebilir ? 'checked' : ''} onchange="ekleyebilirAta(${x.kat.id}, this.checked)" style="width:20px;height:20px" title="Giriş yapınca başka kişileri ekleyebilir">`}</td></tr>`; }).join('')}
     </tbody></table></div>
