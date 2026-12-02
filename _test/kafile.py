@@ -120,7 +120,7 @@ with sync_playwright() as p:
     pg.evaluate("delete navigator.share; navigator.share = undefined; window.__sonPaylasim = null")
     pg.click('[data-eylem="program-paylas"]'); pg.wait_for_timeout(200); pg.click('[data-kapsam="gun"]'); pg.wait_for_timeout(400)
     kontrol(pg.evaluate('window.__sonPaylasim') and 'kopyalandı' in pg.inner_text('#bildirim') and not errs, 'Program paylaş: paylaş menüsü olmayan cihazda kopyalayıp haber veriyor', errs)
-    kontrol('SON DUYURU' in m.upper() and pg.is_visible('#ekran .zil .nokta'), 'Bugün: son duyuru kartı ve zilde okunmamış duyuru işareti var')
+    kontrol('📢 DUYURU' in m.upper() and 'SON DUYURU' not in m.upper() and pg.is_visible('#ekran .zil .nokta'), 'Bugün: "📢 Duyuru" kartı (eski "Son duyuru" değil) ve zilde okunmamış duyuru işareti var')
     am = pg.evaluate("(()=>{const n=document.querySelector('.alt-menu');const c=[...n.children].filter(e=>getComputedStyle(e).display!=='none');return {say:c.length,ust:[...new Set(c.map(e=>Math.round(e.getBoundingClientRect().top)))].length}})()")
     kontrol(am == {'say': 5, 'ust': 1}, 'Alt menü: okunmamış duyuru varken de 5 düğme tek satırda (boş hücre yok)', am)
     pg.click('details.tum summary'); pg.wait_for_timeout(200)
@@ -843,8 +843,10 @@ with sync_playwright() as p:
     c2 = bilet_baglam(KP); e2 = []; p2 = sayfa(c2, e2, URL + '#TEST-ABCDE~' + ER1); p2.wait_for_timeout(800)
     p2.evaluate("document.querySelector('details.tum') && (document.querySelector('details.tum').open = true); 0"); p2.wait_for_timeout(200)
     _bs = p2.locator('.zc-satir:has(.bilet-goster)')
-    kontrol(_bs.count() == 1 and 'MEDİNEYE HAREKET' in _bs.inner_text() and not e2, 'Program: biletin gününde, saatine en yakın tren satırında "Biletimi göster" var (yalnızca bir satırda)', [_bs.nth(i).inner_text()[:40] for i in range(_bs.count())])
-    _bs.locator('.bilet-goster').click(); p2.wait_for_timeout(400)
+    _bt = [_bs.nth(i).inner_text() for i in range(_bs.count())]
+    kontrol(_bs.count() == 2 and any('MEKKE TREN GARI' in x for x in _bt) and any('MEDİNEYE HAREKET' in x for x in _bt) and not any('VARIŞ' in x for x in _bt) and not e2,
+            'Program: "Biletimi göster" binişe en yakın satırda ve öncesindeki gar/havalimanı buluşmasında var; varış satırında yok', [x[:40] for x in _bt])
+    _bs.nth(1).locator('.bilet-goster').click(); p2.wait_for_timeout(400)
     kontrol(p2.locator('.bilet[data-bilet="1"]').count() == 1 and p2.evaluate("(() => { const r = document.querySelector('.bilet[data-bilet=\"1\"]').getBoundingClientRect(); return r.top >= -5 && r.top < innerHeight; })()"),
             'Program: "Biletimi göster" bileti açıp o bilete kaydırıyor')
     c2.close()
