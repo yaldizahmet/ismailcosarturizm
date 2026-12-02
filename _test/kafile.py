@@ -769,7 +769,7 @@ with sync_playwright() as p:
             'Biletlerim: kişisel link erişim kodunu saklıyor, adres çubuğundan siliyor; Bugün\'de "Biletlerim" kartı sıradaki bileti gösteriyor', (c.__bilet[-1:] , errs))
     kontrol(pg.locator('#ekran #kisiIkon').count() == 1 and 'Hoş geldiniz, Deneme Kişi Bir' in (pg.text_content('#ekran .hos-geldin') or ''), 'Giriş yapınca: sağ üstte kullanıcı simgesi ve "Hoş geldiniz, Ad Soyad"')
     _kt = pg.text_content('#biletKarti') or ''
-    kontrol('Oda 256' in _kt and 'Deneme Kişi Bir' in _kt and 'Haremeyn' in _kt, 'Odam ve biletlerim: giriş yapan kişinin Bugün kartında adı, oda numarası ve sıradaki bileti görünüyor', _kt)
+    kontrol('Oda 256' in _kt and 'Deneme Kişi Bir' in _kt and 'Haremeyn' in _kt and '14 Kas 15:20' in _kt and 'Cumartesi' not in _kt, 'Odam ve biletlerim: giriş yapan kişinin Bugün kartında adı, oda numarası ve sıradaki bileti görünüyor', _kt)
     _yer = pg.evaluate("[...document.querySelectorAll('#biletKarti > span')].map(e => { const r = e.getBoundingClientRect(); return [Math.round(r.left), Math.round(r.right), Math.round(r.top + r.height / 2)]; })")
     kontrol(len(_yer) == 3 and _yer[0][1] <= _yer[1][0] and _yer[1][1] <= _yer[2][0] and abs(_yer[0][2] - _yer[2][2]) < 4, 'Biletlerim: Bugün\'deki kart yan yana düzende (simge solda, yazı ortada, ok sağda)', _yer)
     pg.click('#kisiIkon'); pg.wait_for_timeout(200)
