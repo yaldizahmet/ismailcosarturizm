@@ -899,6 +899,29 @@ with sync_playwright() as p:
     kontrol(rows.count() == 2 and 'Deneme Kayıtlı' in rows.nth(0).inner_text() and 'kayıtlı' in rows.nth(0).inner_text() and '20' in rows.nth(0).inner_text() and '2 / 3' in rows.nth(0).inner_text()
             and 'Takma <b>Ad</b>' in rows.nth(1).inner_text() and 'takma ad' in rows.nth(1).inner_text() and 'Hiç Oynamadı' not in yp.inner_text('#sayfa-kafile') and not errs,
             'Yarışma listesi: puana göre sıralı, kayıtlı/takma ad ayrımı, doğru/cevap sayısı; hiç oynamayan yok', [rows.nth(i).inner_text() for i in range(rows.count())])
+    kontrol(yp.locator('.skor-podyum .podyum-kisi').count() == 2 and 'Deneme Kayıtlı' in yp.locator('.skor-podyum').text_content(),
+            'Skorbord: grup sekmesinde ilk üç için podyum var', yp.locator('.skor-podyum').text_content() if yp.locator('.skor-podyum').count() else None)
+    # İkinci grup + genel skorbord
+    yp.evaluate("""window.__DB.kafileler.push({ id: 'k10', kod: 'YR-TEST2', ad: 'İkinci Grup', aktif: true, tur_turu: 'umre', yarisma_konusu: 'umre', baslangic: '2026-12-08', bitis: '2026-12-22', oteller: [], program: [] });
+      window.__DB.yarisma_oyuncular.push({ kafile_id: 'k10', oyuncu: 'kisi-000002', ad: 'Öteki Gruptan', katilimci_id: 2 });
+      window.__DB.yarisma_cevaplar.push({ kafile_id: 'k10', oyuncu: 'kisi-000002', dogru: true, zaman: '2026-12-11T06:00:00Z' }, { kafile_id: 'k10', oyuncu: 'kisi-000002', dogru: true, zaman: '2026-12-11T06:30:00Z' }, { kafile_id: 'k10', oyuncu: 'kisi-000002', dogru: true, zaman: '2026-12-11T06:40:00Z' });
+      window.__DB.kafile_katilimcilar = [{ id: 1, kafile_id: 'k9', musteri_id: 'm1', son_giris: '2026-12-02T18:00:00Z' }, { id: 3, kafile_id: 'k9', musteri_id: 'm3', son_giris: null }, { id: 4, kafile_id: 'k9', musteri_id: 'm4', veli_id: 1, son_giris: null }];
+      renderKafileler(); 0""")
+    yp.wait_for_timeout(600)
+    kontrol(yp.locator('.kafile-item .giris-ozet').count() == 1 and '1 / 2 kişi uygulamaya girdi' in yp.locator('.giris-ozet').text_content(),
+            'Gruplar: kartta "X / Y kişi uygulamaya girdi" özeti (çocuk sayılmıyor)', yp.locator('.giris-ozet').text_content() if yp.locator('.giris-ozet').count() else None)
+    yp.click('#skorbordBtn'); yp.wait_for_timeout(500)
+    rows = yp.locator('.yarisma-satir')
+    kontrol(yp.locator('.skor-sekme').count() == 3 and rows.count() == 3 and 'Öteki Gruptan' in rows.nth(0).inner_text() and 'İkinci Grup' in rows.nth(0).inner_text()
+            and yp.locator('.grup-karsilastirma .grup-skor').count() == 2 and 'İkinci Grup' in yp.locator('.grup-skor').nth(0).text_content() and not errs,
+            'Skorbord: Genel sekmesi tüm grupları puana göre sıralıyor, gruplar arası karşılaştırma var', [rows.nth(i).inner_text() for i in range(rows.count())] + errs)
+    yp.locator('.skor-sekme', has_text='Yarışma Grubu').click(); yp.wait_for_timeout(300)
+    kontrol(yp.locator('.yarisma-satir').count() == 2 and yp.locator('.grup-karsilastirma').count() == 0 and '🥇' in yp.locator('.yarisma-satir').nth(0).inner_text(),
+            'Skorbord: grup sekmesi yalnızca o grubu, kendi sırasıyla gösteriyor')
+    yp.click('.skor-sekme >> nth=0'); yp.wait_for_timeout(200)
+    yp.screenshot(path=os.path.join(os.path.dirname(os.path.abspath(__file__)), 'cikti_skorbord.png'), full_page=True) if os.environ.get('SKOR_RESIM') else None
+    yp.set_viewport_size({'width': 390, 'height': 844}); yp.wait_for_timeout(200)
+    kontrol(yp.evaluate('document.documentElement.scrollWidth') <= 391, 'Skorbord: telefonda sayfa taşmıyor')
     yp.close()
 
     b.close()

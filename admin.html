@@ -802,7 +802,7 @@ async function renderKafileler() {
   const [{ data, error }, { data: aboneler }, { data: katlar }, { data: atamalar }, { data: rehberRol }, { data: anketler }] = await Promise.all([
     sb.from('kafileler').select('*').order('baslangic', { ascending: false }),
     sb.from('bildirim_abonelikleri').select('kafile_id'),
-    sb.from('kafile_katilimcilar').select('kafile_id'),
+    sb.from('kafile_katilimcilar').select('kafile_id,son_giris,veli_id'),
     ROL === 'admin' ? sb.from('kafile_rehberleri').select('*') : Promise.resolve({ data: [] }),
     ROL === 'admin' ? sb.from('kullanici_rolleri').select('*').eq('rol', 'rehber') : Promise.resolve({ data: [] }),
     ROL === 'admin' ? sb.from('kafile_anketler').select('kafile_id,genel') : Promise.resolve({ data: [] })
@@ -813,6 +813,7 @@ async function renderKafileler() {
   if (error) { el.innerHTML = '<div class="card">❌ ' + esc(error.message) + '</div>'; return; }
   const aboneSay = {}; (aboneler || []).forEach(a => { aboneSay[a.kafile_id] = (aboneSay[a.kafile_id] || 0) + 1; });
   const katSay = {}; (katlar || []).forEach(a => { katSay[a.kafile_id] = (katSay[a.kafile_id] || 0) + 1; });
+  const girisSay = {}; (katlar || []).filter(a => a.veli_id == null).forEach(a => { const g = girisSay[a.kafile_id] = girisSay[a.kafile_id] || { n: 0, giren: 0 }; g.n++; if (a.son_giris) g.giren++; });
   if (ROL === 'rehber') {
     el.innerHTML = '<div class="header"><h2>👥 Gruplarım</h2></div><div class="card"><div class="tur-list">' +
       ((data || []).map(k => `<div class="tur-item kafile-item"><div class="tur-item-info"><h4>${esc(k.ad)}</h4><p>${kafileTarih(k.baslangic)} – ${kafileTarih(k.bitis)} · ${katSay[k.id] || 0} kişi · Misafir kodu: <b style="letter-spacing:1px">${esc(k.kod)}</b></p></div>
@@ -821,7 +822,7 @@ async function renderKafileler() {
         '<p style="color:#666;font-size:14px">Size atanmış grup yok. Ofisten gruba atanmanızı isteyin.</p>') + '</div></div>';
     return;
   }
-  let html = '<div class="header"><h2>🧳 Gruplar</h2><button class="btn btn-gold" onclick="kafileYeni()">➕ Yeni Grup</button></div>';
+  let html = '<div class="header"><h2>🧳 Gruplar</h2><div style="display:flex;gap:8px;flex-wrap:wrap">' + ((data || []).some(k => k.yarisma_konusu) ? '<button class="btn btn-navy" id="skorbordBtn" onclick="kafileYarisma()">🏆 Yarışma skorbordu</button>' : '') + '<button class="btn btn-gold" onclick="kafileYeni()">➕ Yeni Grup</button></div></div>';
   html += '<div class="card" style="font-size:13px;color:#555;line-height:1.6">Misafirlerimiz <b>' + KAFILE_URL + '</b> adresinden grup koduyla girer. “Misafirlere linki gönder” düğmesi bağlantıyı WhatsApp’ta hazırlar; grubun WhatsApp grubuna gönderin. Pasif gruplar uygulamada görünmez.</div>';
   html += '<div class="card"><div class="tur-list">';
   if (!data || !data.length) html += '<p style="color:#666;font-size:14px">Henüz grup yok. “Yeni Grup” ile ekleyin.</p>';
@@ -841,6 +842,7 @@ async function renderKafileler() {
         <a class="btn" style="background:#25D366;color:#fff;text-decoration:none;display:inline-flex;align-items:center;justify-content:center" target="_blank" rel="noopener" title="Uygulama linkini WhatsApp’ta misafirlere gönderin" href="https://wa.me/?text=${encodeURIComponent(kafilePaylasMetni(k))}">📲 Misafirlere linki gönder</a>
         <button class="btn btn-red" onclick="kafileSil('${k.id}')">Sil</button>
       </div>
+      ${girisSay[k.id] && k.aktif ? `<button class="giris-ozet" onclick="girisleriAc('${k.id}')" title="Kişisel linkiyle ya da kullanıcı adıyla uygulamayı açanlar. Kimlerin girdiğini görmek için dokunun." style="flex-basis:100%;display:flex;align-items:center;gap:10px;margin-top:10px;border:1px solid #e3e6ee;background:#f7f8fb;border-radius:8px;padding:8px 12px;cursor:pointer;font:inherit;font-size:13px;color:#333;text-align:left"><span>👤 <b class="giris-sayisi">${girisSay[k.id].giren}</b> / ${girisSay[k.id].n} kişi uygulamaya girdi</span><span style="flex:1;max-width:220px;height:8px;background:#e3e6ee;border-radius:4px;overflow:hidden"><span style="display:block;height:100%;width:${Math.round(100 * girisSay[k.id].giren / girisSay[k.id].n)}%;background:#1a7f37"></span></span><span style="color:#1e3a6e;font-weight:600">Kimler? →</span></button>` : ''}
     </div>`).join('');
   html += '</div></div>';
   el.innerHTML = html;
@@ -1115,31 +1117,74 @@ async function kafileAnket(id) {
     <div class="card" style="font-size:12.5px;color:#777;line-height:1.6">Anket, misafir uygulamasının Bugün ekranında <b>dönüş gününden itibaren</b> çıkar (${kafileTarih(k.bitis)}). Yanıtlar isimsizdir; her telefon bir yanıt verebilir. Rehberler bu sayfayı görmez.</div>`;
 }
 // Bilgi yarışması puan listesi (tur sonu ödülü için). Giriş yapmış misafir kayıttaki adıyla, diğerleri yazdıkları takma adla görünür.
-async function kafileYarisma(id) {
-  const el = document.getElementById('sayfa-kafile');
-  el.innerHTML = '<div class="loading">⏳ Yükleniyor...</div>';
-  const [{ data: k }, { data: oy, error: e1 }, { data: ce, error: e2 }] = await Promise.all([
-    sb.from('kafileler').select('*').eq('id', id).single(),
-    sb.from('yarisma_oyuncular').select('*').eq('kafile_id', id),
-    sb.from('yarisma_cevaplar').select('oyuncu,dogru,zaman').eq('kafile_id', id)]);
-  if (!k || e1 || e2) { toast('❌ Yarışma okunamadı', 'error'); renderKafileler(); return; }
+async function girisleriAc(id) { await kafileKatilimcilar(id); KT.biletModu = true; katilimciCiz(); const t = document.querySelector('.bilet-tablo'); if (t) t.scrollIntoView({ block: 'start' }); }
+const SKB = { sekme: 'genel' };
+function yrSkor(oy, ce) {
   const t = (oy || []).map(o => {
-    const c = (ce || []).filter(x => x.oyuncu === o.oyuncu), d = c.filter(x => x.dogru);
+    const c = (ce || []).filter(x => x.oyuncu === o.oyuncu && x.kafile_id === o.kafile_id), d = c.filter(x => x.dogru);
     const son = d.reduce((m, x) => (!m || x.zaman > m ? x.zaman : m), null);
-    return { ad: o.ad, kayitli: o.katilimci_id != null, cevap: c.length, dogru: d.length, puan: 10 * d.length, son };
+    return { ad: o.ad, kafile: o.kafile_id, kayitli: o.katilimci_id != null, cevap: c.length, dogru: d.length, puan: 10 * d.length, son };
   }).filter(r => r.cevap > 0).sort((a, b) => b.puan - a.puan || String(a.son || '9').localeCompare(String(b.son || '9')));
   let sira = 0, onceki = null;
   t.forEach((r, i) => { if (r.puan !== onceki) { sira = i + 1; onceki = r.puan; } r.sira = sira; });
+  return t;
+}
+async function kafileYarisma(id) {
+  const el = document.getElementById('sayfa-kafile');
+  el.innerHTML = '<div class="loading">⏳ Yükleniyor...</div>';
+  const { data: gr, error: e0 } = await sb.from('kafileler').select('*').order('baslangic', { ascending: false });
+  const gruplar = (gr || []).filter(k => k.yarisma_konusu);
+  const ids = gruplar.map(k => k.id);
+  const [{ data: oy, error: e1 }, { data: ce, error: e2 }] = ids.length ? await Promise.all([
+    sb.from('yarisma_oyuncular').select('*').in('kafile_id', ids),
+    sb.from('yarisma_cevaplar').select('kafile_id,oyuncu,dogru,zaman').in('kafile_id', ids)]) : [{ data: [] }, { data: [] }];
+  if (e0 || e1 || e2) { toast('❌ Yarışma okunamadı', 'error'); renderKafileler(); return; }
+  SKB.gruplar = gruplar; SKB.tum = yrSkor(oy, ce);
+  // Yalnızca cevabı olan gruplar ve açılan grup sekmelerde görünsün
+  SKB.sekmeler = gruplar.filter(k => k.id === id || SKB.tum.some(r => r.kafile === k.id));
+  SKB.sekme = id || 'genel';
+  yrCiz();
+}
+function yrCiz() {
+  const el = document.getElementById('sayfa-kafile');
+  const ad = id => (SKB.gruplar.find(k => k.id === id) || { ad: '?' }).ad;
   const saat = z => z ? new Date(z).toLocaleString('tr-TR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '—';
-  el.innerHTML = `
-    <div class="header"><h2>🏆 ${esc(k.ad)} – Bilgi yarışması</h2><button class="btn btn-navy" onclick="renderKafileler()">← Gruplar</button></div>
-    ${t.length ? `<div class="card"><h3>${t.length} yarışmacı</h3><div style="overflow-x:auto"><table class="fiyat-tablo yarisma-tablo">
-      <thead><tr><th>Sıra</th><th>Ad</th><th>Doğru / cevap</th><th>Puan</th><th>Son doğru cevap</th></tr></thead><tbody>
-      ${t.map(r => `<tr class="yarisma-satir"><td style="font-weight:700">${r.puan > 0 && ['🥇', '🥈', '🥉'][r.sira - 1] || r.sira}</td>
-        <td>${esc(r.ad)} ${r.kayitli ? '<span title="Kullanıcı adıyla giriş yapmış misafir" style="font-size:11.5px;background:#e7f5ec;color:#1a7f37;border-radius:10px;padding:1px 8px;margin-left:4px">kayıtlı</span>' : '<span title="Kendi yazdığı ad (takma ad olabilir)" style="font-size:11.5px;background:#f1f1f1;color:#777;border-radius:10px;padding:1px 8px;margin-left:4px">takma ad</span>'}</td>
+  const genel = SKB.sekme === 'genel';
+  const liste = genel ? SKB.tum : yrSkor([], []).concat(SKB.tum.filter(r => r.kafile === SKB.sekme));
+  if (!genel) { let sira = 0, onceki = null; liste.forEach((r, i) => { if (r.puan !== onceki) { sira = i + 1; onceki = r.puan; } r.gsira = sira; }); }
+  const sr = r => genel ? r.sira : r.gsira;
+  const rozet = r => r.kayitli ? '<span title="Kullanıcı adıyla giriş yapmış misafir" style="font-size:11.5px;background:#e7f5ec;color:#1a7f37;border-radius:10px;padding:1px 8px;margin-left:4px">kayıtlı</span>' : '<span title="Kendi yazdığı ad (takma ad olabilir)" style="font-size:11.5px;background:#f1f1f1;color:#777;border-radius:10px;padding:1px 8px;margin-left:4px">takma ad</span>';
+  const ilk3 = liste.filter(r => r.puan > 0 && sr(r) <= 3).slice(0, 3);
+  const podyum = ilk3.length ? `<div class="skor-podyum" style="display:flex;justify-content:center;align-items:flex-end;gap:10px;margin:6px 0 4px;flex-wrap:nowrap">
+      ${[1, 0, 2].filter(i => ilk3[i]).map(i => { const r = ilk3[i], h = [120, 90, 70][i], renk = ['#d4a017', '#9aa4b2', '#c07a3e'][i];
+        return `<div class="podyum-kisi" style="flex:1;max-width:170px;text-align:center;min-width:0">
+          <div style="font-size:30px;line-height:1">${['🥇', '🥈', '🥉'][sr(r) - 1] || ''}</div>
+          <div style="font-weight:700;font-size:14px;margin:4px 0 2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(r.ad)}</div>
+          ${genel && SKB.sekmeler.length > 1 ? `<div style="font-size:11px;color:#777;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(ad(r.kafile))}</div>` : ''}
+          <div style="height:${h}px;margin-top:6px;background:linear-gradient(180deg,${renk},${renk}cc);border-radius:10px 10px 0 0;color:#fff;display:flex;flex-direction:column;justify-content:center;font-weight:800;font-size:22px">${r.puan}<span style="font-size:11px;font-weight:600;opacity:.9">puan</span></div></div>`; }).join('')}</div>` : '';
+  // Gruplar arası karşılaştırma: grup büyüklüğü farklı olduğu için yarışmacı başına ortalama puan
+  const gk = SKB.sekmeler.map(k => { const r = SKB.tum.filter(x => x.kafile === k.id), top = r.reduce((s, x) => s + x.puan, 0);
+    return { k, n: r.length, ort: r.length ? top / r.length : 0, lider: r[0] }; }).filter(g => g.n).sort((a, b) => b.ort - a.ort);
+  const enCok = Math.max(1, ...gk.map(g => g.ort));
+  const karsilastirma = genel && gk.length > 1 ? `<div class="card grup-karsilastirma"><h3 style="margin-top:0">Gruplar arası</h3>
+      <p style="font-size:12.5px;color:#777;margin:-4px 0 12px">Gruplar farklı büyüklükte olduğu için yarışmacı başına ortalama puana göre sıralı.</p>
+      ${gk.map((g, i) => `<div class="grup-skor" style="margin-bottom:12px"><div style="display:flex;justify-content:space-between;gap:10px;font-size:13.5px;margin-bottom:4px"><span><b>${i + 1}.</b> ${esc(g.k.ad)}</span><span style="white-space:nowrap"><b>${ondalik(g.ort)}</b> ort. · ${g.n} yarışmacı</span></div>
+        <div style="height:14px;background:#eef2f9;border-radius:7px;overflow:hidden"><div style="height:100%;width:${Math.max(4, Math.round(100 * g.ort / enCok))}%;background:${i === 0 ? '#d4a017' : '#1e3a6e'};border-radius:7px"></div></div>
+        ${g.lider ? `<div style="font-size:12px;color:#666;margin-top:3px">Grup birincisi: ${esc(g.lider.ad)} · ${g.lider.puan} puan</div>` : ''}</div>`).join('')}</div>` : '';
+  const tablo = liste.length ? `<div class="card"><h3 style="margin-top:0">${genel ? 'Genel sıralama' : 'Grup sıralaması'} · ${liste.length} yarışmacı</h3><div style="overflow-x:auto"><table class="fiyat-tablo yarisma-tablo">
+      <thead><tr><th>Sıra</th><th>Ad</th>${genel && SKB.sekmeler.length > 1 ? '<th>Grup</th>' : ''}<th>Doğru / cevap</th><th>Puan</th><th>Son doğru cevap</th></tr></thead><tbody>
+      ${liste.map(r => `<tr class="yarisma-satir"><td style="font-weight:700">${r.puan > 0 && ['🥇', '🥈', '🥉'][sr(r) - 1] || sr(r)}</td>
+        <td>${esc(r.ad)} ${rozet(r)}</td>${genel && SKB.sekmeler.length > 1 ? `<td style="font-size:12.5px;color:#555">${esc(ad(r.kafile))}</td>` : ''}
         <td>${r.dogru} / ${r.cevap}</td><td style="font-weight:700">${r.puan}</td><td style="white-space:nowrap">${saat(r.son)}</td></tr>`).join('')}
-      </tbody></table></div></div>` : '<div class="card" style="color:#666">Henüz cevap veren yok. Sorular yolculuğun ilk günü açılır.</div>'}
-    <div class="card" style="font-size:12.5px;color:#777;line-height:1.6">Her doğru cevap 10 puan. Eşit puanda o puana önce ulaşan üstte. “Kayıtlı” misafirler kullanıcı adıyla giriş yapanlardır; adları kayıttaki addır. “Takma ad” olanlar giriş yapmadan oynayıp kendi yazdıkları adla görünür, kim olduklarını sistem bilemez.</div>`;
+      </tbody></table></div></div>` : '<div class="card" style="color:#666">Henüz cevap veren yok. Sorular yolculuğun ilk günü açılır.</div>';
+  const sekme = (id, yazi) => `<button class="btn ${SKB.sekme === id ? 'btn-gold' : 'btn-navy'} skor-sekme" onclick="SKB.sekme='${id}';yrCiz()">${yazi}</button>`;
+  el.innerHTML = `
+    <div class="header"><h2>🏆 Bilgi yarışması skorbordu</h2><button class="btn btn-navy" onclick="renderKafileler()">← Gruplar</button></div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px">${sekme('genel', '🌍 Genel')}${SKB.sekmeler.map(k => sekme(k.id, esc(k.ad))).join('')}</div>
+    ${podyum ? `<div class="card" style="padding-bottom:0;overflow:hidden">${podyum}</div>` : ''}
+    ${karsilastirma}
+    ${tablo}
+    <div class="card" style="font-size:12.5px;color:#777;line-height:1.6">Her doğru cevap 10 puan. Eşit puanda o puana önce ulaşan üstte. “Kayıtlı” misafirler kullanıcı adıyla giriş yapanlardır; adları kayıttaki addır. “Takma ad” olanlar giriş yapmadan oynayıp kendi yazdıkları adla görünür, kim olduklarını sistem bilemez. Bu ekran yalnızca ofiste görünür; misafirler uygulamada yalnızca kendi gruplarının sıralamasını görür.</div>`;
 }
 async function kafileDuyurular(id) {
   const el = document.getElementById('sayfa-kafile');
