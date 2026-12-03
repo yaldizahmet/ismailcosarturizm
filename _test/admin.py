@@ -805,7 +805,7 @@ with sync_playwright() as p:
     tp.route(re.compile(r'^https?://(?!localhost)'), lambda r, q: r.abort() if 'jsdelivr' not in q.url else r.fallback())
     tp.add_init_script('window.__onay = []; window.confirm = function(m){ window.__onay.push(m); return true; };')
     # Sahte yazı okuyucu (Tesseract): dosya adına göre biletteki metni döndürür
-    SAHTE_OCR = "window.Tesseract = { createWorker: function(){ return Promise.resolve({ recognize: function(f){ var m = { 'bilet_foto_1.gif': 'GUEST SEX SEAT\\nÇOCUK/DENEME M 386', 'deneme_kisi_bir_tren.gif': 'GUEST\\nBİR/DENEME KİŞİ' }; return Promise.resolve({ data: { text: m[f.name] || '' } }); } }); } };"
+    SAHTE_OCR = "window.Tesseract = { createWorker: function(){ return Promise.resolve({ recognize: function(f){ var m = { 'bilet_foto_1.gif': 'GUEST SEX SEAT\\nÇOCUK/DENEME M 386', 'deneme_kisi_bir_tren.gif': 'GUEST\\nBİR/DENEME KİŞİ' }; var t = f && f.name ? (m[f.name] || '') : ((window.__pdfMetin || []).shift() || ''); return Promise.resolve({ data: { text: t } }); } }); } };"
     tp.route('**cdn.jsdelivr.net/npm/tesseract.js@**', lambda r, q: r.fulfill(status=200, body=SAHTE_OCR, headers={'content-type': 'application/javascript'}))
     tp.goto(BASE + 'admin.html', wait_until='domcontentloaded'); tp.wait_for_timeout(400)
     tp.evaluate("""window.__DB.kafileler = [{ id: 'k8', kod: 'ARALIK-TTTTT', ad: 'Aralık Umre', aktif: true, tur_turu: 'umre', baslangic: '2026-12-10', bitis: '2026-12-20', oteller: [{ sehir: 'Mekke', ad: 'A', giris: '2026-12-10', cikis: '2026-12-17' }], program: [] }];
@@ -878,6 +878,20 @@ with sync_playwright() as p:
     kontrol(on and 'grubun tarihleri dışında' in on[0] and not [i for i in tp.evaluate('window.__islem') if i['tablo'] == 'kafile_biletler'],
             'Biletler: grubun tarihleri dışındaki tarihte (ör. yanlış yıl) kaydetmeden önce uyarıyor', on)
     tp.evaluate("window.confirm = function(m){ window.__onay.push(m); return true; }; 0")
+    # Vize: herkesin vizesi tek PDF'te → her sayfa ayrı belge, isim (AD SOYAD) ve QR okunuyor
+    tp.evaluate("KT.yeniBilet = []; katilimciCiz(); window.__pdfMetin = ['KINGDOM OF SAUDI ARABIA\\nVISA\\nName: DENEME KISI BIR\\nPassport No', 'KINGDOM OF SAUDI ARABIA\\nName : DENEME KISI UC']; 0"); tp.wait_for_timeout(200)
+    kontrol('vize' in tp.locator('#bl_tur option').evaluate_all("l => l.map(o => o.value)") and 'pdf' in (tp.get_attribute('#bl_dosya', 'accept') or ''), 'Vize: türlerde "Vize" var, dosya seçimi PDF kabul ediyor')
+    tp.select_option('#bl_tur', 'vize'); tp.fill('#bl_baslik', ''); tp.fill('#bl_tarih', ''); tp.fill('#bl_saat', '')
+    tp.set_input_files('#bl_dosya', [os.path.join(HERE, 'dosya', 'vizeler.pdf')]); tp.wait_for_selector('.yeni-bilet', timeout=15000); tp.wait_for_timeout(800)
+    yb = tp.locator('.yeni-bilet'); sec = tp.locator('.bl_kisi')
+    kontrol(yb.count() == 2 and 'sayfa 1' in yb.nth(0).inner_text() and 'sayfa 2' in yb.nth(1).inner_text() and yb.nth(0).locator('.bl-qr-ok').count() == 1
+            and sec.nth(0).input_value() == '801' and sec.nth(1).input_value() == '803' and 'DENEME KİŞİ ÜÇ' in yb.nth(1).inner_text() and not errs,
+            'Vize: PDF sayfa sayfa açılıyor; QR ve belgedeki ad soyad okunup kişi kendiliğinden seçiliyor', ([yb.nth(i).inner_text()[:90] for i in range(yb.count())], errs))
+    tp.evaluate('window.__islem = []; window.__onay = []'); tp.click('#biletKaydetBtn'); tp.wait_for_timeout(600)
+    ek = [i for i in tp.evaluate('window.__islem') if i['tablo'] == 'kafile_biletler' and i['tur'] == 'insert']; v = ek[0]['veri'] if ek else []
+    kontrol(len(v) == 2 and all(x['tur'] == 'vize' and x['baslik'] == 'Vize' for x in v) and v[0]['katilimci_id'] == 801 and v[1]['katilimci_id'] == 803 and v[0]['qr']
+            and v[0]['resim'].startswith('data:image/jpeg') and not tp.evaluate('window.__onay') and tp.locator('.bilet-satir[data-kat="803"] .bilet-cip', has_text='🛂').count() == 1,
+            'Vize: kaydedince "Vize" başlığıyla kişilere ekleniyor, tarih uyarısı sormuyor, tabloda 🛂 ile görünüyor', ([(x['tur'], x['baslik'], x['katilimci_id']) for x in v], tp.evaluate('window.__onay')))
     tp.set_viewport_size({'width': 390, 'height': 844}); tp.wait_for_timeout(200)
     kontrol(tp.evaluate('document.documentElement.scrollWidth') <= 391, 'Biletler: telefonda sayfa taşmıyor')
     tp.close()

@@ -727,7 +727,7 @@ with sync_playwright() as p:
     ER1, ER2 = '0123456789abcdef', 'fedcba9876543210'
     QR_METIN = 'HHR|03152|2026-12-20|C013|S385|TEST'
     RESIM = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='
-    BILETLER = {ER1: {'erisim': ER1, 'ad': 'Deneme Kişi Bir', 'ekleyebilir': True, 'odalar': {'Mekke': {'no': '256', 'tip': '2 kişilik'}, 'Medine': '301'}, 'biletler': [{'id': 1, 'tur': 'tren', 'baslik': 'Haremeyn treni · Mekke → Medine', 'tarih': '2026-11-14', 'saat': '15:20', 'qr': QR_METIN, 'resim': RESIM}]},
+    BILETLER = {ER1: {'erisim': ER1, 'ad': 'Deneme Kişi Bir', 'ekleyebilir': True, 'odalar': {'Mekke': {'no': '256', 'tip': '2 kişilik'}, 'Medine': '301'}, 'biletler': [{'id': 9, 'tur': 'vize', 'baslik': 'Vize', 'tarih': '2026-11-01', 'saat': None, 'qr': None, 'resim': RESIM}, {'id': 1, 'tur': 'tren', 'baslik': 'Haremeyn treni · Mekke → Medine', 'tarih': '2026-11-14', 'saat': '15:20', 'qr': QR_METIN, 'resim': RESIM}]},
                 ER2: {'erisim': ER2, 'ad': 'Deneme Kişi İki', 'biletler': [{'id': 2, 'tur': 'tren', 'baslik': 'Haremeyn treni · Mekke → Medine', 'tarih': '2026-11-14', 'saat': '15:20', 'qr': None, 'resim': RESIM}]}}
     BILETLER['aaaaaaaaaaaaaaaa'] = {'erisim': 'aaaaaaaaaaaaaaaa', 'ad': 'Deneme Biletsiz', 'odalar': {'Mekke': '205'}, 'biletler': []}
     def bilet_baglam(kafile=None):
@@ -794,6 +794,9 @@ with sync_playwright() as p:
     kontrol(pg.locator('.bilet-kisi').count() == 2 and pg.locator('.bilet-qr svg').count() == 2 and 'Deneme Kişi Bir' in pg.inner_text('#ekran') and 'Deneme Kişi İki' not in pg.inner_text('#ekran') and not tasma(pg),
             'Biletlerim: yalnızca linki açılan kişinin ve 15 yaş altı çocuğunun biletleri, QR kodlar çiziliyor, taşma yok', errs)
     kontrol(pg.locator('#kisiEkleAc #misafirGiris').count() == 1, 'Odam ve biletlerim: ekleme izni olan kişide "Başka bir kişi ekle" çıkıyor')
+    _vz = pg.locator('.bilet[data-bilet="9"]')
+    kontrol(_vz.count() == 1 and '🛂 Vize' in _vz.text_content() and (_vz.get_attribute('style') or '').find('opacity') < 0 and 'Vize' in (_vz.locator('img').get_attribute('alt') or ''),
+            'Vize: misafir vizesini 🛂 Vize etiketiyle görüyor; tarihi geçmiş olsa da soluklaşmıyor, Bugün kartında "sıradaki bilet" sayılmıyor', _vz.text_content()[:80] if _vz.count() else None)
     pg.click('#kisiEkleAc summary'); pg.fill('#grKullanici', 'baskaoda'); pg.fill('#grSifre', 'baskaoda123'); pg.click('#grGiris'); pg.wait_for_timeout(400)
     kontrol('aynı odada' in pg.inner_text('#grHata') and c.__ekle.get('p_erisim') == [ER1] and pg.locator('.bilet-kisi').count() == 2,
             'Odam ve biletlerim: başka odadaki kişi eklenmek istenince uyarı çıkıyor, eklenmiyor (sunucuya telefondaki kişiler gidiyor)', getattr(c, '_BrowserContext__ekle', None) or c.__ekle)
@@ -814,7 +817,7 @@ with sync_playwright() as p:
     # Eşin linki aynı telefonda: iki kişi birlikte
     pg.goto(URL + '#TEST-ABCDE~' + ER2, wait_until='domcontentloaded'); pg.wait_for_timeout(800)
     pg.click('.alt-menu [data-sekme="bugun"]'); pg.wait_for_timeout(200); pg.click('#biletKarti'); pg.wait_for_timeout(300)
-    kontrol(c.__bilet[-1].get('p_erisim') == [ER1, ER2] and pg.locator('.bilet-kisi').count() == 3 and pg.locator('.bilet').count() == 3 and pg.locator('.bilet .bilet-resim').count() >= 1,
+    kontrol(c.__bilet[-1].get('p_erisim') == [ER1, ER2] and pg.locator('.bilet-kisi').count() == 3 and pg.locator('.bilet').count() == 4 and pg.locator('.bilet .bilet-resim').count() >= 1,
             'Biletlerim: eşin linki aynı telefonda açılınca iki kişinin biletleri birlikte; QR\'ı okunamayan bilet resimle gösteriliyor', c.__bilet[-1:])
     pg.locator('img.bilet-resim:visible').first.click(); pg.wait_for_timeout(200)
     _ok = pg.is_visible('#resimBuyuk img') and (pg.locator('#resimBuyuk img').bounding_box() or {}).get('width', 0) >= 380
@@ -823,7 +826,7 @@ with sync_playwright() as p:
     # Çevrimdışı
     c.__kopuk = True; pg.reload(wait_until='domcontentloaded'); pg.wait_for_timeout(800)
     pg.click('#biletKarti'); pg.wait_for_timeout(300)
-    kontrol(pg.locator('.bilet').count() == 3 and pg.locator('.bilet-qr svg').count() == 2 and 'İnternet yok' in pg.inner_text('#ekran'), 'Biletlerim: internet yokken kaydedilen biletler ve QR açılıyor', errs)
+    kontrol(pg.locator('.bilet').count() == 4 and pg.locator('.bilet-qr svg').count() == 2 and 'İnternet yok' in pg.inner_text('#ekran'), 'Biletlerim: internet yokken kaydedilen biletler ve QR açılıyor', errs)
     c.__kopuk = False
     # Bu telefondan kaldır
     pg.locator('[data-eylem="kisi-kaldir"]').first.click(); pg.wait_for_timeout(300)

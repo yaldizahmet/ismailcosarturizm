@@ -1408,7 +1408,7 @@ function katilimciCiz() {
 // ── Biletler ve kişisel linkler ──
 // Her katılımcının gizli bir erişim kodu var (kafile_katilimcilar.erisim). Kişisel link: /kafile/#KOD~erisim
 // Misafir uygulaması bu kodla yalnızca o kişinin biletlerini alır (biletlerim RPC). Grup kodu tek başına bilet göstermez.
-const BILET_TURLERI = { tren: '🚄 Tren', ucak: '✈️ Uçak', diger: '🎫 Diğer' };
+const BILET_TURLERI = { tren: '🚄 Tren', ucak: '✈️ Uçak', vize: '🛂 Vize', diger: '🎫 Diğer' };
 // "Birlikte görüneceği kişi" seçilmiş kişi (çocuk, telefonu olmayan yakın…) o kişinin girişinde görünür; kendisine ayrı link gönderilmez
 function cocukMu(x) { return x.kat.veli_id != null; }
 function cocuklari(x) { return KT.liste.filter(y => y.kat.veli_id === x.kat.id); }
@@ -1435,19 +1435,19 @@ function biletPanelHtml() {
   const secenek = sec => '<option value="">— Kişi seçin —</option>' + KT.liste.map(x => `<option value="${x.kat.id}" ${String(x.kat.id) === String(sec) ? 'selected' : ''}>${esc(x.m.ad)}</option>`).join('');
   return `<div class="bilet-panel">
     <div style="background:#f7f8fb;border:1px solid #e3e6ee;border-radius:10px;padding:14px 16px;margin-bottom:14px">
-      <h4 style="margin:0 0 6px">🎫 Bilet yükle</h4>
-      <p style="font-size:12.5px;color:#666;margin:0 0 10px;line-height:1.6">Biletlerin ekran görüntülerini seçin (birden çok seçebilirsiniz). QR kod ve biletteki isim resimden otomatik okunur, kişi kendiliğinden seçilir; kontrol edip kaydedin. Misafir biletini yalnızca <b>kişisel linkiyle</b> görür.</p>
+      <h4 style="margin:0 0 6px">🎫 Bilet ve vize yükle</h4>
+      <p style="font-size:12.5px;color:#666;margin:0 0 10px;line-height:1.6">Biletlerin ekran görüntülerini ya da <b>PDF</b> dosyasını seçin (birden çok seçebilirsiniz). PDF'teki her sayfa ayrı belge sayılır; herkesin vizesi tek PDF'teyse o dosyayı seçmeniz yeterli. QR kod ve belgedeki isim otomatik okunur, kişi kendiliğinden seçilir; kontrol edip kaydedin. Misafir biletini yalnızca <b>kişisel linkiyle</b> görür.</p>
       <div class="form-row">
         <div class="form-group"><label>Tür</label><select id="bl_tur">${Object.keys(BILET_TURLERI).map(t => `<option value="${t}" ${(KT.blTur || 'tren') === t ? 'selected' : ''}>${BILET_TURLERI[t]}</option>`).join('')}</select></div>
         <div class="form-group" style="flex:2"><label>Başlık</label><input id="bl_baslik" value="${esc(KT.blBaslik || '')}" placeholder="Haremeyn treni · Mekke → Medine"></div>
         <div class="form-group"><label>Tarih</label><input id="bl_tarih" type="date" value="${esc(KT.blTarih || '')}" min="${esc(bugun)}"></div>
         <div class="form-group"><label>Saat</label><input id="bl_saat" type="time" value="${esc(KT.blSaat || '')}"></div>
       </div>
-      <label class="btn btn-navy" style="display:inline-flex;cursor:pointer">📷 Bilet resimlerini seç<input type="file" id="bl_dosya" accept="image/*" multiple style="display:none" onchange="biletDosyalari(this)"></label>
+      <label class="btn btn-navy" style="display:inline-flex;cursor:pointer">📷 Bilet / vize dosyalarını seç (resim ya da PDF)<input type="file" id="bl_dosya" accept="image/*,application/pdf,.pdf" multiple style="display:none" onchange="biletDosyalari(this)"></label>
       <div id="bl_onizleme">${yb.length ? `<div style="margin-top:12px;display:grid;gap:10px">${yb.map((b, i) => `<div class="yeni-bilet" style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;border:1px solid #e3e6ee;background:#fff;border-radius:8px;padding:8px">
           <img src="${b.resim}" alt="" style="width:64px;height:86px;object-fit:cover;border-radius:6px;border:1px solid #ddd">
           <div style="flex:1;min-width:180px;font-size:13px"><div style="color:#777;word-break:break-all">${esc(b.dosya)}</div>${b.qr ? '<div class="bl-qr-ok" style="color:#1a7f37;font-weight:600">✓ QR kod okundu</div>' : '<div class="bl-qr-yok" style="color:#b54708;font-weight:600">⚠️ QR okunamadı — resim yine de gösterilir; daha net bir görüntü deneyin</div>'}
-            ${b.ocr ? `<div class="bl-ocr" style="margin-top:2px">📝 Bilette yazan isim: <b>${esc(b.ocr.yazi)}</b></div>` : '<div class="bl-ocr-yok" style="color:#777;margin-top:2px">Bilette isim okunamadı — kişiyi kontrol ederek seçin</div>'}
+            ${b.ocr ? `<div class="bl-ocr" style="margin-top:2px">📝 Belgede yazan isim: <b>${esc(b.ocr.yazi)}</b></div>` : '<div class="bl-ocr-yok" style="color:#777;margin-top:2px">Belgede isim okunamadı — kişiyi kontrol ederek seçin</div>'}
             ${biletUyusmaz(b) ? '<div class="bl-uyusmaz" style="color:#b42318;font-weight:700;margin-top:2px">⚠️ Seçtiğiniz kişi biletteki isimle uyuşmuyor</div>' : ''}</div>
           <select class="bl_kisi" data-i="${i}" onchange="biletAlanlariOku();KT.yeniBilet[${i}].katId=this.value;katilimciCiz()" style="padding:8px;border:1.5px solid ${biletUyusmaz(b) ? '#d92d20' : '#ddd'};border-radius:6px;min-width:200px">${secenek(b.katId)}</select>
           <button class="btn btn-red" style="padding:5px 10px" onclick="biletAlanlariOku();KT.yeniBilet.splice(${i},1);katilimciCiz()">✕</button></div>`).join('')}</div>
@@ -1486,8 +1486,8 @@ function qrOku(im) {
   }
   return '';
 }
-function resimKucult(im) {
-  const en = Math.min(720, im.naturalWidth), boy = Math.round(en * im.naturalHeight / im.naturalWidth);
+function resimKucult(im, enFazla) {
+  const en = Math.min(enFazla || 720, im.naturalWidth), boy = Math.round(en * im.naturalHeight / im.naturalWidth);
   const c = document.createElement('canvas'); c.width = en; c.height = boy; const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, en, boy); x.drawImage(im, 0, 0, en, boy);
   return c.toDataURL('image/jpeg', 0.82);
 }
@@ -1515,6 +1515,13 @@ function kisiBiletUyar(x, o) { // kişi biletteki isimle uyuşuyor mu
   const p = harfSade(x.m.ad).split(' '), soyad = p[p.length - 1], ad = p.slice(0, -1).join(' ');
   return !!soyad && soyad === o.soyad.split(' ').pop() && !!ad && (o.ad.startsWith(ad.split(' ')[0]) || ad.startsWith(o.ad.split(' ')[0]));
 }
+function ocrTamAd(metin) { // belgede kişinin adının bütün parçaları geçiyorsa (sıra fark etmez) o kişi; tek aday varsa
+  const kel = ' ' + harfSade(metin) + ' ';
+  const a = KT.liste.filter(x => { const p = harfSade(x.m.ad).split(' ').filter(w => w.length > 1); return p.length > 1 && p.every(w => kel.includes(' ' + w + ' ')); });
+  if (a.length !== 1) return null;
+  const p = harfSade(a[0].m.ad).split(' ');
+  return { soyad: p[p.length - 1], ad: p.slice(0, -1).join(' '), yazi: String(a[0].m.ad).toLocaleUpperCase('tr') };
+}
 function ocrKisi(o) { if (!o) return ''; const a = KT.liste.filter(x => kisiBiletUyar(x, o)); return a.length === 1 ? String(a[0].kat.id) : ''; }
 function biletUyusmaz(b) { if (!b.ocr || !b.katId) return false; const x = KT.liste.find(y => String(y.kat.id) === String(b.katId)); return !!x && !kisiBiletUyar(x, b.ocr); }
 
@@ -1525,6 +1532,26 @@ function biletKisiTahmin(dosya, qr) {
   const adaylar = KT.liste.filter(x => { const p = n(x.m.ad).split(' ').filter(w => w.length > 1); return p.length > 1 && p.every(w => hedef.includes(' ' + w + ' ')); });
   return adaylar.length === 1 ? String(adaylar[0].kat.id) : '';
 }
+// PDF'i sayfa sayfa resme çevir (pdf.js, tarayıcıda; dosya hiçbir yere gönderilmez)
+function pdfjsYukle() {
+  if (window.pdfjsLib) return Promise.resolve();
+  return new Promise((ok, hata) => { const s = document.createElement('script'); s.src = 'pdf.min.js'; s.onload = () => { pdfjsLib.GlobalWorkerOptions.workerSrc = 'pdf.worker.min.js'; ok(); }; s.onerror = () => hata(new Error('PDF okuyucu yüklenemedi')); document.head.appendChild(s); });
+}
+async function pdfSayfalari(dosya, ilerle) {
+  await pdfjsYukle();
+  const pdf = await pdfjsLib.getDocument({ data: new Uint8Array(await dosya.arrayBuffer()), isEvalSupported: false }).promise, l = [];
+  for (let i = 1; i <= Math.min(pdf.numPages, 80); i++) {
+    if (ilerle) ilerle(i, pdf.numPages);
+    const sayfa = await pdf.getPage(i), v0 = sayfa.getViewport({ scale: 1 }), v = sayfa.getViewport({ scale: Math.min(3, 1600 / v0.width) });
+    const c = document.createElement('canvas'); c.width = Math.round(v.width); c.height = Math.round(v.height);
+    const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height);
+    await sayfa.render({ canvasContext: x, viewport: v }).promise;
+    const im = await new Promise((ok, hata) => { const r = new Image(); r.onload = () => ok(r); r.onerror = () => hata(new Error('Sayfa ' + i + ' çizilemedi')); r.src = c.toDataURL('image/png'); });
+    l.push({ ad: dosya.name + ' · sayfa ' + i, im, kaynak: c });
+  }
+  if (pdf.numPages > 80) toast('⚠️ PDF\'in ilk 80 sayfası alındı', 'error');
+  return l;
+}
 async function biletDosyalari(inp) {
   biletAlanlariOku();
   const dosyalar = Array.from(inp.files || []); if (!dosyalar.length) return;
@@ -1534,10 +1561,15 @@ async function biletDosyalari(inp) {
   KT.yeniBilet = KT.yeniBilet || [];
   for (const d of dosyalar) {
     try {
-      const im = await resimYukle(d), qr = qrOku(im);
-      let ocr = null; if (okuyucu) { try { const r = await okuyucu.recognize(d); ocr = biletAdBul(r && r.data && r.data.text); } catch (e) {} }
-      KT.yeniBilet.push({ dosya: d.name, qr, ocr, resim: resimKucult(im), katId: ocrKisi(ocr) || biletKisiTahmin(d.name, qr) });
-    } catch (e) { toast('❌ ' + e.message, 'error'); }
+      const pdfMi = d.type === 'application/pdf' || /\.pdf$/i.test(d.name);
+      const parcalar = pdfMi ? await pdfSayfalari(d, (i, n) => { if (o) o.innerHTML = `<div class="loading" style="padding:10px 0">⏳ ${esc(d.name)}: sayfa ${i} / ${n} okunuyor…</div>`; }) : [{ ad: d.name, im: await resimYukle(d), kaynak: d }];
+      for (const [i, pc] of parcalar.entries()) {
+        if (pdfMi && o) o.innerHTML = `<div class="loading" style="padding:10px 0">⏳ ${esc(d.name)}: sayfa ${i + 1} / ${parcalar.length} için QR ve isim okunuyor…</div>`;
+        const qr = qrOku(pc.im);
+        let ocr = null; if (okuyucu) { try { const r = await okuyucu.recognize(pc.kaynak); const t = r && r.data && r.data.text; ocr = biletAdBul(t) || ocrTamAd(t); } catch (e) {} }
+        KT.yeniBilet.push({ dosya: pc.ad, qr, ocr, resim: resimKucult(pc.im, pdfMi ? 1100 : 720), katId: ocrKisi(ocr) || biletKisiTahmin(pc.ad, qr) });
+      }
+    } catch (e) { toast('❌ ' + (e && e.message || e), 'error'); }
   }
   katilimciCiz();
 }
@@ -1545,11 +1577,12 @@ async function biletleriKaydet() {
   biletAlanlariOku();
   const yb = KT.yeniBilet || [];
   if (yb.some(b => !b.katId)) { toast('❌ Her biletin kime ait olduğunu seçin', 'error'); return; }
+  if (KT.blTur === 'vize' && !KT.blBaslik) KT.blBaslik = 'Vize';
   if (!KT.blBaslik && !KT.blTarih) { toast('❌ Başlık ya da tarih yazın (ör. Haremeyn treni · 17 Aralık)', 'error'); return; }
   const kb = KT.kafile.baslangic, kbi = KT.kafile.bitis || KT.kafile.baslangic;
-  if (KT.blTarih && kb && (KT.blTarih < kb || KT.blTarih > kbi) && !confirm(`⚠️ Bilet tarihi (${kisaTarih(KT.blTarih)} ${KT.blTarih.slice(0, 4)}) grubun tarihleri dışında (${kisaTarih(kb)} – ${kisaTarih(kbi)} ${kbi.slice(0, 4)}). Yıl ya da gün yanlış olabilir.\n\nYine de kaydedilsin mi?`)) return;
+  if (KT.blTur !== 'vize' && KT.blTarih && kb && (KT.blTarih < kb || KT.blTarih > kbi) && !confirm(`⚠️ Bilet tarihi (${kisaTarih(KT.blTarih)} ${KT.blTarih.slice(0, 4)}) grubun tarihleri dışında (${kisaTarih(kb)} – ${kisaTarih(kbi)} ${kbi.slice(0, 4)}). Yıl ya da gün yanlış olabilir.\n\nYine de kaydedilsin mi?`)) return;
   const uyusmaz = yb.filter(biletUyusmaz);
-  if (uyusmaz.length && !confirm('⚠️ ' + uyusmaz.map(b => { const x = KT.liste.find(y => String(y.kat.id) === String(b.katId)); return 'Bilette ' + b.ocr.yazi + ' yazıyor, seçilen kişi: ' + (x ? x.m.ad : '?'); }).join('\n⚠️ ') + '\n\nYine de kaydedilsin mi?')) return;
+  if (uyusmaz.length && !confirm('⚠️ ' + uyusmaz.map(b => { const x = KT.liste.find(y => String(y.kat.id) === String(b.katId)); return 'Belgede ' + b.ocr.yazi + ' yazıyor, seçilen kişi: ' + (x ? x.m.ad : '?'); }).join('\n⚠️ ') + '\n\nYine de kaydedilsin mi?')) return;
   const satirlar = yb.map(b => ({ katilimci_id: +b.katId, tur: KT.blTur || 'tren', baslik: KT.blBaslik || '', tarih: KT.blTarih || null, saat: KT.blSaat || null, qr: b.qr || null, resim: b.resim }));
   const { error } = await sb.from('kafile_biletler').insert(satirlar);
   if (error) { toast('❌ ' + error.message, 'error'); return; }

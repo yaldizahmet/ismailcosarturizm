@@ -646,7 +646,7 @@ details.tum[open] summary::after{content:'▴'}
     if (!kisiler().length) return '<button type="button" class="kart bilet-kart" id="biletKarti" data-sekme="biletler" style="display:flex;flex-direction:row;align-items:center;gap:14px;width:100%;text-align:left;cursor:pointer;font:inherit;color:inherit;padding-top:12px;padding-bottom:12px">' +
       '<span style="font-size:24px;line-height:1">👤</span><span style="flex:1;min-width:0;font-size:15px;font-weight:600">Odam ve biletlerim <span style="font-weight:400;color:var(--yazi2)">· giriş yapın</span></span><span style="color:var(--gold);font-weight:700;font-size:20px">›</span></button>';
     var d = tumBiletler(), bugun = simdi().tarih, k = biletKayit(), ilk = k && k.liste[0];
-    var siradaki = d.filter(function (x) { return !x.b.tarih || gunSayisi(bugun, x.b.tarih) >= 0; })[0];
+    var siradaki = d.filter(function (x) { return x.b.tur !== 'vize' && (!x.b.tarih || gunSayisi(bugun, x.b.tarih) >= 0); })[0];
     var oda = ilk && bugunkuOda(ilk), satir = [];
     if (oda) satir.push('<span class="kart-oda" style="display:block">🏨 Oda <b>' + esc(oda.no) + '</b>' + (oda.sehir ? ' · ' + esc(oda.sehir) : '') + '</span>');
     if (siradaki) satir.push('<span style="display:block">🎫 ' + esc(siradaki.b.baslik || 'Bilet') + (siradaki.b.tarih ? ' · ' + esc(kisaGun(siradaki.b.tarih, bugun)) : '') + (siradaki.b.saat ? ' ' + esc(siradaki.b.saat) : '') + '</span>');
@@ -704,13 +704,13 @@ details.tum[open] summary::after{content:'▴'}
       }).join('') + '</section>';
       if (!(x.biletler || []).length) h += '<p class="bos" style="margin-top:0">Henüz bilet eklenmedi.</p>';
       (x.biletler || []).forEach(function (b) {
-        var gecti = b.tarih && gunSayisi(bugun, b.tarih) < 0, svg = qrSvg(b.qr);
-        h += '<article class="kart bilet" data-bilet="' + esc(b.id) + '"' + (gecti ? ' style="opacity:.6"' : '') + '><div class="kart-etiket"><span>' + ({ tren: '🚄 Tren', ucak: '✈️ Uçak' }[b.tur] || '🎫 Bilet') + '</span><span>' + (b.tarih ? esc(gunEtiketi(b.tarih, bugun)) : '') + '</span></div>' +
+        var vize = b.tur === 'vize', gecti = !vize && b.tarih && gunSayisi(bugun, b.tarih) < 0, svg = qrSvg(b.qr);
+        h += '<article class="kart bilet" data-bilet="' + esc(b.id) + '"' + (gecti ? ' style="opacity:.6"' : '') + '><div class="kart-etiket"><span>' + ({ tren: '🚄 Tren', ucak: '✈️ Uçak', vize: '🛂 Vize' }[b.tur] || '🎫 Bilet') + '</span><span>' + (b.tarih && !vize ? esc(gunEtiketi(b.tarih, bugun)) : '') + '</span></div>' +
           '<div style="font-size:17px;font-weight:700;margin-bottom:2px">' + esc(b.baslik || 'Bilet') + '</div>' +
           '<div style="font-size:14px;color:var(--yazi2);margin-bottom:10px">' + (b.tarih ? esc(tarihYaz(b.tarih)) : '') + (b.saat ? ' · ' + esc(b.saat) : '') + '</div>' +
           (svg ? '<div class="bilet-qr" style="background:#fff;border-radius:12px;padding:10px;width:100%;max-width:320px;margin:0 auto;box-sizing:border-box">' + svg + '</div>' : '') +
-          (b.resim ? (svg ? '<details style="margin-top:10px"><summary style="cursor:pointer;font-size:14px;color:var(--yazi2)">Bilet resmini göster</summary>' : '') +
-            '<img class="bilet-resim" data-eylem="resim-buyut" src="' + esc(b.resim) + '" alt="Bilet (büyütmek için dokunun)" style="display:block;width:100%;max-width:420px;margin:' + (svg ? '10px' : '0') + ' auto 0;border-radius:10px;cursor:zoom-in">' +
+          (b.resim ? (svg ? '<details style="margin-top:10px"><summary style="cursor:pointer;font-size:14px;color:var(--yazi2)">' + (vize ? 'Vize belgesini göster' : 'Bilet resmini göster') + '</summary>' : '') +
+            '<img class="bilet-resim" data-eylem="resim-buyut" src="' + esc(b.resim) + '" alt="' + (vize ? 'Vize' : 'Bilet') + ' (büyütmek için dokunun)" style="display:block;width:100%;max-width:420px;margin:' + (svg ? '10px' : '0') + ' auto 0;border-radius:10px;cursor:zoom-in">' +
             '<div style="text-align:center;font-size:13px;color:var(--yazi2);margin-top:6px">🔍 Büyütmek için resme dokunun</div>' + (svg ? '</details>' : '') : '') +
           '</article>';
       });
