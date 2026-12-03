@@ -18,7 +18,7 @@ window.__DB.kullanici_rolleri = [{ user_id: 'test-uid', rol: window.__ROL || 'ad
       select: function(){ return q; },
       eq: function(c, v){ filtre.push([c, v]); satir = satir.filter(function(r){ return r[c] === v; }); return q; },
       neq: function(c, v){ satir = satir.filter(function(r){ return r[c] !== v; }); return q; },
-      in: function(c, a){ satir = satir.filter(function(r){ return a.indexOf(r[c]) >= 0; }); return q; },
+      in: function(c, a){ filtre.push([c, a, 'in']); satir = satir.filter(function(r){ return a.indexOf(r[c]) >= 0; }); return q; },
       order: function(c){ satir.sort(function(a, b){ return a[c] > b[c] ? 1 : a[c] < b[c] ? -1 : 0; }); return q; },
       gte: function(c, v){ satir = satir.filter(function(r){ return r[c] >= v; }); return q; },
       limit: function(){ return q; }, range: function(a, b){ satir = satir.slice(a, b + 1); return q; }, single: function(){ tek = true; return q; }, maybeSingle: function(){ tek = true; return q; },
@@ -27,8 +27,9 @@ window.__DB.kullanici_rolleri = [{ user_id: 'test-uid', rol: window.__ROL || 'ad
       delete: function(){ mod = 'delete'; return q; },
       then: function(ok, hata){
         if (mod === 'insert') { var liste = Array.isArray(yuk) ? yuk : [yuk]; liste.forEach(function(x){ var y = JSON.parse(JSON.stringify(x)); if (y.id == null) { window.__sayac = (window.__sayac || 1000) + 1; y.id = t === 'kafileler' ? 'uuid-' + window.__sayac : window.__sayac; } /* gerçek DB: kafileler uuid (metin), diğerleri sayı */ if (!y.olusturma) y.olusturma = new Date().toISOString(); tum.push(y); }); window.__islem.push({tablo: t, tur: 'insert', veri: yuk}); }
-        if (mod === 'update') { tum.forEach(function(r){ if (filtre.every(function(f){ return r[f[0]] === f[1]; })) Object.assign(r, yuk); }); window.__islem.push({tablo: t, tur: 'update', veri: yuk, filtre: filtre}); }
-        if (mod === 'delete') { window.__DB[t] = tum.filter(function(r){ return !filtre.every(function(f){ return r[f[0]] === f[1]; }); }); window.__islem.push({tablo: t, tur: 'delete', filtre: filtre}); }
+        var uy = function(r){ return filtre.every(function(f){ return f[2] === 'in' ? f[1].indexOf(r[f[0]]) >= 0 : r[f[0]] === f[1]; }); };
+        if (mod === 'update') { tum.forEach(function(r){ if (uy(r)) Object.assign(r, yuk); }); window.__islem.push({tablo: t, tur: 'update', veri: yuk, filtre: filtre}); }
+        if (mod === 'delete') { window.__DB[t] = tum.filter(function(r){ return !uy(r); }); window.__islem.push({tablo: t, tur: 'delete', filtre: filtre}); }
         var d = mod === 'select' ? (tek ? (satir[0] || null) : satir) : null;
         return Promise.resolve({ data: d, error: null }).then(ok, hata);
       }
@@ -878,20 +879,36 @@ with sync_playwright() as p:
     kontrol(on and 'grubun tarihleri dışında' in on[0] and not [i for i in tp.evaluate('window.__islem') if i['tablo'] == 'kafile_biletler'],
             'Biletler: grubun tarihleri dışındaki tarihte (ör. yanlış yıl) kaydetmeden önce uyarıyor', on)
     tp.evaluate("window.confirm = function(m){ window.__onay.push(m); return true; }; 0")
+    # Aynı QR birden çok belgede çıkarsa (kişiye özel değil) kullanılmıyor
+    tp.evaluate("KT.yeniBilet = []; katilimciCiz(); 0"); tp.select_option('#bl_tur', 'vize'); _f = os.path.join(HERE, 'dosya', 'deneme_kisi_bir_tren.gif')
+    tp.set_input_files('#bl_dosya', [_f, _f]); tp.wait_for_timeout(1500)
+    kontrol(tp.locator('.yeni-bilet').count() == 2 and tp.locator('.bl-qr-ortak').count() == 2 and tp.locator('.bl-qr-ok').count() == 0 and tp.evaluate("KT.yeniBilet.every(b => !b.qr)"),
+            'Vize: birden çok sayfada aynı çıkan QR kişiye özel sayılmıyor, kaydedilmiyor (resim gösterilir)')
+    tp.evaluate("KT.yeniBilet = []; katilimciCiz(); 0")
     # Vize: herkesin vizesi tek PDF'te → her sayfa ayrı belge, isim (AD SOYAD) ve QR okunuyor
     tp.evaluate("KT.yeniBilet = []; katilimciCiz(); window.__pdfMetin = ['KINGDOM OF SAUDI ARABIA\\nVISA\\nName: DENEME KISI BIR\\nPassport No', 'KINGDOM OF SAUDI ARABIA\\nName : DENEME KISI UC']; 0"); tp.wait_for_timeout(200)
     kontrol('vize' in tp.locator('#bl_tur option').evaluate_all("l => l.map(o => o.value)") and 'pdf' in (tp.get_attribute('#bl_dosya', 'accept') or ''), 'Vize: türlerde "Vize" var, dosya seçimi PDF kabul ediyor')
     tp.select_option('#bl_tur', 'vize'); tp.fill('#bl_baslik', ''); tp.fill('#bl_tarih', ''); tp.fill('#bl_saat', '')
     tp.set_input_files('#bl_dosya', [os.path.join(HERE, 'dosya', 'vizeler.pdf')]); tp.wait_for_selector('.yeni-bilet', timeout=15000); tp.wait_for_timeout(800)
     yb = tp.locator('.yeni-bilet'); sec = tp.locator('.bl_kisi')
-    kontrol(yb.count() == 2 and 'sayfa 1' in yb.nth(0).inner_text() and 'sayfa 2' in yb.nth(1).inner_text() and yb.nth(0).locator('.bl-qr-ok').count() == 1
+    kontrol(yb.count() == 2 and 'sayfa 1' in yb.nth(0).inner_text() and 'sayfa 2' in yb.nth(1).inner_text() and tp.locator('.bl-qr-ok').count() == 2
+            and tp.evaluate("KT.yeniBilet.map(b => b.qr)") == ['VIZE-DENEME-0001', 'VIZE-DENEME-0002']
             and sec.nth(0).input_value() == '801' and sec.nth(1).input_value() == '803' and 'DENEME KİŞİ ÜÇ' in yb.nth(1).inner_text() and not errs,
-            'Vize: PDF sayfa sayfa açılıyor; QR ve belgedeki ad soyad okunup kişi kendiliğinden seçiliyor', ([yb.nth(i).inner_text()[:90] for i in range(yb.count())], errs))
+            'Vize: PDF sayfa sayfa açılıyor; sayfadaki iki QR kodundan herkeste aynı olan değil kişiye özel olan seçiliyor; ad soyad okunup kişi kendiliğinden seçiliyor', ([yb.nth(i).inner_text()[:90] for i in range(yb.count())], errs))
     tp.evaluate('window.__islem = []; window.__onay = []'); tp.click('#biletKaydetBtn'); tp.wait_for_timeout(600)
     ek = [i for i in tp.evaluate('window.__islem') if i['tablo'] == 'kafile_biletler' and i['tur'] == 'insert']; v = ek[0]['veri'] if ek else []
     kontrol(len(v) == 2 and all(x['tur'] == 'vize' and x['baslik'] == 'Vize' for x in v) and v[0]['katilimci_id'] == 801 and v[1]['katilimci_id'] == 803 and v[0]['qr']
             and v[0]['resim'].startswith('data:image/jpeg') and not tp.evaluate('window.__onay') and tp.locator('.bilet-satir[data-kat="803"] .bilet-cip', has_text='🛂').count() == 1,
             'Vize: kaydedince "Vize" başlığıyla kişilere ekleniyor, tarih uyarısı sormuyor, tabloda 🛂 ile görünüyor', ([(x['tur'], x['baslik'], x['katilimci_id']) for x in v], tp.evaluate('window.__onay')))
+    # Aynı PDF yeniden yüklenince eski vizeler yenisiyle değiştiriliyor
+    _eski = tp.evaluate("window.__DB.kafile_biletler.filter(b => b.tur === 'vize').map(b => b.id)")
+    tp.evaluate("window.__pdfMetin = ['Name: DENEME KISI BIR', 'Name : DENEME KISI UC']; 0"); tp.select_option('#bl_tur', 'vize')
+    tp.set_input_files('#bl_dosya', [os.path.join(HERE, 'dosya', 'vizeler.pdf')]); tp.wait_for_selector('.yeni-bilet', timeout=15000); tp.wait_for_timeout(800)
+    tp.evaluate('window.__islem = []; window.__onay = []'); tp.click('#biletKaydetBtn'); tp.wait_for_timeout(800)
+    _sil = [i for i in tp.evaluate('window.__islem') if i['tablo'] == 'kafile_biletler' and i['tur'] == 'delete']
+    kontrol(tp.evaluate('window.__onay') and 'daha önce yüklenmiş vizesi' in tp.evaluate('window.__onay')[0] and _sil and sorted(_sil[0]['filtre'][0][1]) == sorted(_eski)
+            and tp.locator('.bilet-satir[data-kat="801"] .bilet-cip', has_text='🛂').count() == 1,
+            'Vize: yeniden yüklenince sorup eski vizeleri yenisiyle değiştiriyor (kişide tek vize kalıyor)', (tp.evaluate('window.__onay'), _sil, _eski))
     tp.set_viewport_size({'width': 390, 'height': 844}); tp.wait_for_timeout(200)
     kontrol(tp.evaluate('document.documentElement.scrollWidth') <= 391, 'Biletler: telefonda sayfa taşmıyor')
     tp.close()

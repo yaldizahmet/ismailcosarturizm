@@ -1446,7 +1446,7 @@ function biletPanelHtml() {
       <label class="btn btn-navy" style="display:inline-flex;cursor:pointer">📷 Bilet / vize dosyalarını seç (resim ya da PDF)<input type="file" id="bl_dosya" accept="image/*,application/pdf,.pdf" multiple style="display:none" onchange="biletDosyalari(this)"></label>
       <div id="bl_onizleme">${yb.length ? `<div style="margin-top:12px;display:grid;gap:10px">${yb.map((b, i) => `<div class="yeni-bilet" style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;border:1px solid #e3e6ee;background:#fff;border-radius:8px;padding:8px">
           <img src="${b.resim}" alt="" style="width:64px;height:86px;object-fit:cover;border-radius:6px;border:1px solid #ddd">
-          <div style="flex:1;min-width:180px;font-size:13px"><div style="color:#777;word-break:break-all">${esc(b.dosya)}</div>${b.qr ? '<div class="bl-qr-ok" style="color:#1a7f37;font-weight:600">✓ QR kod okundu</div>' : '<div class="bl-qr-yok" style="color:#b54708;font-weight:600">⚠️ QR okunamadı — resim yine de gösterilir; daha net bir görüntü deneyin</div>'}
+          <div style="flex:1;min-width:180px;font-size:13px"><div style="color:#777;word-break:break-all">${esc(b.dosya)}</div>${b.qr ? '<div class="bl-qr-ok" style="color:#1a7f37;font-weight:600">✓ QR kod okundu</div>' : b.qrOrtak ? '<div class="bl-qr-ortak" style="color:#555">ℹ️ Bu belgedeki QR bütün sayfalarda aynı (kişiye özel değil); misafire belgenin resmi gösterilecek</div>' : '<div class="bl-qr-yok" style="color:#b54708;font-weight:600">⚠️ QR okunamadı — resim yine de gösterilir; daha net bir görüntü deneyin</div>'}
             ${b.ocr ? `<div class="bl-ocr" style="margin-top:2px">📝 Belgede yazan isim: <b>${esc(b.ocr.yazi)}</b></div>` : '<div class="bl-ocr-yok" style="color:#777;margin-top:2px">Belgede isim okunamadı — kişiyi kontrol ederek seçin</div>'}
             ${biletUyusmaz(b) ? '<div class="bl-uyusmaz" style="color:#b42318;font-weight:700;margin-top:2px">⚠️ Seçtiğiniz kişi biletteki isimle uyuşmuyor</div>' : ''}</div>
           <select class="bl_kisi" data-i="${i}" onchange="biletAlanlariOku();KT.yeniBilet[${i}].katId=this.value;katilimciCiz()" style="padding:8px;border:1.5px solid ${biletUyusmaz(b) ? '#d92d20' : '#ddd'};border-radius:6px;min-width:200px">${secenek(b.katId)}</select>
@@ -1475,6 +1475,26 @@ function jsqrYukle() {
 }
 function resimYukle(dosya) {
   return new Promise((ok, hata) => { const u = URL.createObjectURL(dosya), im = new Image(); im.onload = () => { ok(im); setTimeout(() => URL.revokeObjectURL(u), 1000); }; im.onerror = () => hata(new Error('Resim açılamadı: ' + dosya.name)); im.src = u; });
+}
+// Sayfadaki bütün QR'ları bul (vizede kişiye özel QR'ın yanında genel bilgilendirme QR'ı da olabiliyor):
+// bulunan QR'ın üstü beyazla kapatılıp tekrar aranır
+function qrlarOku(im) {
+  if (!window.jsQR) return [];
+  const l = [];
+  for (const olcek of [1, 0.6, 0.35]) {
+    const en = Math.max(1, Math.round(Math.min(im.naturalWidth, 1800) * olcek)), boy = Math.max(1, Math.round(en * im.naturalHeight / im.naturalWidth));
+    const c = document.createElement('canvas'); c.width = en; c.height = boy; const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(im, 0, 0, en, boy);
+    for (let k = 0; k < 5; k++) {
+      const r = jsQR(x.getImageData(0, 0, en, boy).data, en, boy, { inversionAttempts: 'attemptBoth' });
+      if (!r || !r.location) break;
+      if (r.data && !l.includes(r.data)) l.push(r.data);
+      const L = r.location, xs = [L.topLeftCorner.x, L.topRightCorner.x, L.bottomLeftCorner.x, L.bottomRightCorner.x], ys = [L.topLeftCorner.y, L.topRightCorner.y, L.bottomLeftCorner.y, L.bottomRightCorner.y];
+      const pay = (Math.max(...xs) - Math.min(...xs)) * 0.15 + 4;
+      x.fillStyle = '#fff'; x.fillRect(Math.min(...xs) - pay, Math.min(...ys) - pay, Math.max(...xs) - Math.min(...xs) + 2 * pay, Math.max(...ys) - Math.min(...ys) + 2 * pay);
+    }
+    if (l.length) break;
+  }
+  return l;
 }
 function qrOku(im) {
   if (!window.jsQR) return '';
@@ -1565,12 +1585,16 @@ async function biletDosyalari(inp) {
       const parcalar = pdfMi ? await pdfSayfalari(d, (i, n) => { if (o) o.innerHTML = `<div class="loading" style="padding:10px 0">⏳ ${esc(d.name)}: sayfa ${i} / ${n} okunuyor…</div>`; }) : [{ ad: d.name, im: await resimYukle(d), kaynak: d }];
       for (const [i, pc] of parcalar.entries()) {
         if (pdfMi && o) o.innerHTML = `<div class="loading" style="padding:10px 0">⏳ ${esc(d.name)}: sayfa ${i + 1} / ${parcalar.length} için QR ve isim okunuyor…</div>`;
-        const qr = qrOku(pc.im);
+        const qrlar = qrlarOku(pc.im), qr = qrlar[0] || '';
         let ocr = null; if (okuyucu) { try { const r = await okuyucu.recognize(pc.kaynak); const t = r && r.data && r.data.text; ocr = biletAdBul(t) || ocrTamAd(t); } catch (e) {} }
-        KT.yeniBilet.push({ dosya: pc.ad, qr, ocr, resim: resimKucult(pc.im, pdfMi ? 1100 : 720), katId: ocrKisi(ocr) || biletKisiTahmin(pc.ad, qr) });
+        KT.yeniBilet.push({ dosya: pc.ad, qr, qrlar, ocr, resim: resimKucult(pc.im, pdfMi ? 1100 : 720), katId: ocrKisi(ocr) || biletKisiTahmin(pc.ad, qr) });
       }
     } catch (e) { toast('❌ ' + (e && e.message || e), 'error'); }
   }
+  // Birden çok sayfada aynı çıkan QR kişiye özel değildir (ör. vizelerdeki genel bilgilendirme bağlantısı) → kullanılmaz, resim gösterilir
+  // Sayfada birden çok QR varsa o sayfaya özel olan seçilir; vizelerde herkeste aynı çıkan QR (genel bilgilendirme bağlantısı) hiç kullanılmaz
+  const qrSay = {}; KT.yeniBilet.forEach(b => (b.qrlar || (b.qr ? [b.qr] : [])).forEach(q => { qrSay[q] = (qrSay[q] || 0) + 1; }));
+  KT.yeniBilet.forEach(b => { const l = b.qrlar || (b.qr ? [b.qr] : []); if (!l.length) return; const oz = l.find(q => qrSay[q] === 1); if (oz) { b.qr = oz; b.qrOrtak = false; } else if (KT.blTur === 'vize') { b.qr = ''; b.qrOrtak = true; } });
   katilimciCiz();
 }
 async function biletleriKaydet() {
@@ -1583,9 +1607,12 @@ async function biletleriKaydet() {
   if (KT.blTur !== 'vize' && KT.blTarih && kb && (KT.blTarih < kb || KT.blTarih > kbi) && !confirm(`⚠️ Bilet tarihi (${kisaTarih(KT.blTarih)} ${KT.blTarih.slice(0, 4)}) grubun tarihleri dışında (${kisaTarih(kb)} – ${kisaTarih(kbi)} ${kbi.slice(0, 4)}). Yıl ya da gün yanlış olabilir.\n\nYine de kaydedilsin mi?`)) return;
   const uyusmaz = yb.filter(biletUyusmaz);
   if (uyusmaz.length && !confirm('⚠️ ' + uyusmaz.map(b => { const x = KT.liste.find(y => String(y.kat.id) === String(b.katId)); return 'Belgede ' + b.ocr.yazi + ' yazıyor, seçilen kişi: ' + (x ? x.m.ad : '?'); }).join('\n⚠️ ') + '\n\nYine de kaydedilsin mi?')) return;
+  const eskiVize = KT.blTur === 'vize' ? (KT.biletler || []).filter(b => b.tur === 'vize' && yb.some(y => +y.katId === b.katilimci_id)) : [];
+  if (eskiVize.length && !confirm(`${new Set(eskiVize.map(b => b.katilimci_id)).size} kişinin daha önce yüklenmiş vizesi yenisiyle değiştirilecek. Devam edilsin mi?`)) return;
   const satirlar = yb.map(b => ({ katilimci_id: +b.katId, tur: KT.blTur || 'tren', baslik: KT.blBaslik || '', tarih: KT.blTarih || null, saat: KT.blSaat || null, qr: b.qr || null, resim: b.resim }));
   const { error } = await sb.from('kafile_biletler').insert(satirlar);
   if (error) { toast('❌ ' + error.message, 'error'); return; }
+  if (eskiVize.length) { const { error: e2 } = await sb.from('kafile_biletler').delete().in('id', eskiVize.map(b => b.id)); if (e2) toast('⚠️ Eski vizeler silinemedi: ' + e2.message, 'error'); }
   toast(`✅ ${satirlar.length} bilet kaydedildi`, 'success'); KT.yeniBilet = []; KT.biletModu = true; kafileKatilimcilar(KT.kafile.id);
 }
 async function biletSil(id) {
