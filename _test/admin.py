@@ -892,9 +892,9 @@ with sync_playwright() as p:
     tp.set_input_files('#bl_dosya', [os.path.join(HERE, 'dosya', 'vizeler.pdf')]); tp.wait_for_selector('.yeni-bilet', timeout=15000); tp.wait_for_timeout(800)
     yb = tp.locator('.yeni-bilet'); sec = tp.locator('.bl_kisi')
     kontrol(yb.count() == 2 and 'sayfa 1' in yb.nth(0).inner_text() and 'sayfa 2' in yb.nth(1).inner_text() and tp.locator('.bl-qr-ok').count() == 2
-            and tp.evaluate("KT.yeniBilet.map(b => b.qr)") == ['VIZE-DENEME-0001', 'VIZE-DENEME-0002']
+            and [q[:48] for q in tp.evaluate("KT.yeniBilet.map(b => b.qr)")] == ['https://vize.ornek.gov.sa/Home/Sorgu?AppNo=E0000', 'https://vize.ornek.gov.sa/Home/Sorgu?AppNo=E0000'] and tp.evaluate("KT.yeniBilet[0].qr !== KT.yeniBilet[1].qr && KT.yeniBilet[0].qr.includes('E000000001')")
             and sec.nth(0).input_value() == '801' and sec.nth(1).input_value() == '803' and 'DENEME KİŞİ ÜÇ' in yb.nth(1).inner_text() and not errs,
-            'Vize: PDF sayfa sayfa açılıyor; sayfadaki iki QR kodundan herkeste aynı olan değil kişiye özel olan seçiliyor; ad soyad okunup kişi kendiliğinden seçiliyor', ([yb.nth(i).inner_text()[:90] for i in range(yb.count())], errs))
+            'Vize: PDF sayfa sayfa açılıyor; sayfadaki iki QR kodundan herkeste aynı olan değil kişiye özel (küçük, sık desenli) olan seçiliyor; ad soyad okunup kişi kendiliğinden seçiliyor', ([yb.nth(i).inner_text()[:90] for i in range(yb.count())], errs))
     tp.evaluate('window.__islem = []; window.__onay = []'); tp.click('#biletKaydetBtn'); tp.wait_for_timeout(600)
     ek = [i for i in tp.evaluate('window.__islem') if i['tablo'] == 'kafile_biletler' and i['tur'] == 'insert']; v = ek[0]['veri'] if ek else []
     kontrol(len(v) == 2 and all(x['tur'] == 'vize' and x['baslik'] == 'Vize' for x in v) and v[0]['katilimci_id'] == 801 and v[1]['katilimci_id'] == 803 and v[0]['qr']

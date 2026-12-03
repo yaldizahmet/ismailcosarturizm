@@ -1481,8 +1481,9 @@ function resimYukle(dosya) {
 function qrlarOku(im) {
   if (!window.jsQR) return [];
   const l = [];
-  for (const olcek of [1, 0.6, 0.35]) {
-    const en = Math.max(1, Math.round(Math.min(im.naturalWidth, 1800) * olcek)), boy = Math.max(1, Math.round(en * im.naturalHeight / im.naturalWidth));
+  // Vizedeki kişiye özel QR çok sık desenli: ancak yüksek çözünürlükte okunuyor (sayfa ~2600 px); farklı ölçeklerde de denenir
+  for (const olcek of [1, 0.8, 0.6, 0.35]) {
+    const en = Math.max(1, Math.round(Math.min(im.naturalWidth, 2600) * olcek)), boy = Math.max(1, Math.round(en * im.naturalHeight / im.naturalWidth));
     const c = document.createElement('canvas'); c.width = en; c.height = boy; const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(im, 0, 0, en, boy);
     for (let k = 0; k < 5; k++) {
       const r = jsQR(x.getImageData(0, 0, en, boy).data, en, boy, { inversionAttempts: 'attemptBoth' });
@@ -1492,7 +1493,7 @@ function qrlarOku(im) {
       const pay = (Math.max(...xs) - Math.min(...xs)) * 0.15 + 4;
       x.fillStyle = '#fff'; x.fillRect(Math.min(...xs) - pay, Math.min(...ys) - pay, Math.max(...xs) - Math.min(...xs) + 2 * pay, Math.max(...ys) - Math.min(...ys) + 2 * pay);
     }
-    if (l.length) break;
+    if (l.length >= 2) break;
   }
   return l;
 }
@@ -1562,7 +1563,7 @@ async function pdfSayfalari(dosya, ilerle) {
   const pdf = await pdfjsLib.getDocument({ data: new Uint8Array(await dosya.arrayBuffer()), isEvalSupported: false }).promise, l = [];
   for (let i = 1; i <= Math.min(pdf.numPages, 80); i++) {
     if (ilerle) ilerle(i, pdf.numPages);
-    const sayfa = await pdf.getPage(i), v0 = sayfa.getViewport({ scale: 1 }), v = sayfa.getViewport({ scale: Math.min(3, 1600 / v0.width) });
+    const sayfa = await pdf.getPage(i), v0 = sayfa.getViewport({ scale: 1 }), v = sayfa.getViewport({ scale: Math.min(6, 2600 / v0.width) });
     const c = document.createElement('canvas'); c.width = Math.round(v.width); c.height = Math.round(v.height);
     const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height);
     await sayfa.render({ canvasContext: x, viewport: v }).promise;
