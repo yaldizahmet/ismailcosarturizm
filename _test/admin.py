@@ -809,7 +809,7 @@ with sync_playwright() as p:
     SAHTE_OCR = "window.Tesseract = { createWorker: function(){ return Promise.resolve({ recognize: function(f){ var m = { 'bilet_foto_1.gif': 'GUEST SEX SEAT\\nÇOCUK/DENEME M 386', 'deneme_kisi_bir_tren.gif': 'GUEST\\nBİR/DENEME KİŞİ' }; var t = f && f.name ? (m[f.name] || '') : ((window.__pdfMetin || []).shift() || ''); return Promise.resolve({ data: { text: t } }); } }); } };"
     tp.route('**cdn.jsdelivr.net/npm/tesseract.js@**', lambda r, q: r.fulfill(status=200, body=SAHTE_OCR, headers={'content-type': 'application/javascript'}))
     tp.goto(BASE + 'admin.html', wait_until='domcontentloaded'); tp.wait_for_timeout(400)
-    tp.evaluate("""window.__DB.kafileler = [{ id: 'k8', kod: 'ARALIK-TTTTT', ad: 'Aralık Umre', aktif: true, tur_turu: 'umre', baslangic: '2026-12-10', bitis: '2026-12-20', oteller: [{ sehir: 'Mekke', ad: 'A', giris: '2026-12-10', cikis: '2026-12-17' }], program: [] }];
+    tp.evaluate("""window.__DB.kafileler = [{ id: 'k8', kod: 'ARALIK-TTTTT', ad: 'Aralık Umre', aktif: true, tur_turu: 'umre', baslangic: '2026-12-10', bitis: '2026-12-20', oteller: [{ sehir: 'Mekke', ad: 'A', giris: '2026-12-10', cikis: '2026-12-17' }], program: [{ tarih: '2026-12-18', saat: '22:20', baslik: 'ERKEKLERİN RAVZA RANDEVUSU', yer: 'OTEL LOBİSİ' }, { tarih: '2026-12-18', saat: '16:00', baslik: 'BAYANLARIN RAVZA RANDEVUSU', yer: 'OTEL LOBİSİ' }] }];
       window.__DB.musteriler = [{ id: 'm81', ad: 'Deneme Kişi Bir', telefon: '0532 111 22 33', dogum_tarihi: '1970-01-01' }, { id: 'm82', ad: 'Deneme Çocuk', telefon: null, dogum_tarihi: '2016-05-01' }, { id: 'm83', ad: 'Deneme Kişi Üç', telefon: '', dogum_tarihi: null }];
       window.__DB.kafile_katilimcilar = [{ id: 801, kafile_id: 'k8', musteri_id: 'm81', erisim: 'aaaaaaaaaaaaaaaa', kullanici_adi: 'denemeb', sifre: 'denemeb123', son_giris: '2026-12-02T18:10:00Z', odalar: {} }, { id: 802, kafile_id: 'k8', musteri_id: 'm82', erisim: 'bbbbbbbbbbbbbbbb', odalar: {} }, { id: 803, kafile_id: 'k8', musteri_id: 'm83', erisim: 'cccccccccccccccc', odalar: {} }];
       window.__DB.kafile_biletler = []; sekmeAc('kafile'); kafileKatilimcilar('k8');""")
@@ -909,6 +909,20 @@ with sync_playwright() as p:
     kontrol(tp.evaluate('window.__onay') and 'daha önce yüklenmiş vizesi' in tp.evaluate('window.__onay')[0] and _sil and sorted(_sil[0]['filtre'][0][1]) == sorted(_eski)
             and tp.locator('.bilet-satir[data-kat="801"] .bilet-cip', has_text='🛂').count() == 1,
             'Vize: yeniden yüklenince sorup eski vizeleri yenisiyle değiştiriyor (kişide tek vize kalıyor)', (tp.evaluate('window.__onay'), _sil, _eski))
+    # Giriş belgesi (Ravza): program satırına bağlanıyor
+    tp.select_option('#bl_tur', 'giris'); tp.wait_for_timeout(100)
+    _ops = tp.locator('#bl_etkinlik option').all_text_contents()
+    kontrol(len(_ops) == 3 and 'BAYANLARIN RAVZA' in _ops[1] and '16:00' in _ops[1] and 'ERKEKLERİN' in _ops[2],
+            'Giriş belgesi: "Programdaki etkinlik" listesinde grubun program satırları tarih/saat sırasıyla var', _ops)
+    tp.select_option('#bl_etkinlik', '0'); tp.wait_for_timeout(200)
+    kontrol(tp.input_value('#bl_baslik') == 'BAYANLARIN RAVZA RANDEVUSU' and tp.input_value('#bl_tarih') == '2026-12-18' and tp.input_value('#bl_saat') == '16:00' and tp.input_value('#bl_tur') == 'giris',
+            'Giriş belgesi: etkinlik seçilince başlık, tarih ve saat kendiliğinden doluyor')
+    tp.set_input_files('#bl_dosya', [os.path.join(HERE, 'dosya', 'deneme_kisi_bir_tren.gif')]); tp.wait_for_selector('.yeni-bilet', timeout=10000); tp.wait_for_timeout(500)
+    tp.evaluate('window.__islem = []; window.__onay = []'); tp.click('#biletKaydetBtn'); tp.wait_for_timeout(700)
+    ek = [i for i in tp.evaluate('window.__islem') if i['tablo'] == 'kafile_biletler' and i['tur'] == 'insert']; v = ek[0]['veri'] if ek else []
+    kontrol(len(v) == 1 and v[0]['tur'] == 'giris' and v[0]['etkinlik'] == {'tarih': '2026-12-18', 'saat': '16:00', 'baslik': 'BAYANLARIN RAVZA RANDEVUSU'} and v[0]['baslik'] == 'BAYANLARIN RAVZA RANDEVUSU'
+            and tp.locator('.bilet-satir[data-kat="801"] .bilet-etkinlik').count() == 1,
+            'Giriş belgesi: kaydedilince program satırına bağlanıyor, tabloda 📌 ile görünüyor', v[0] if v else tp.evaluate('window.__onay'))
     tp.set_viewport_size({'width': 390, 'height': 844}); tp.wait_for_timeout(200)
     kontrol(tp.evaluate('document.documentElement.scrollWidth') <= 391, 'Biletler: telefonda sayfa taşmıyor')
     tp.close()

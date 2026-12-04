@@ -705,7 +705,7 @@ details.tum[open] summary::after{content:'▴'}
       if (!(x.biletler || []).length) h += '<p class="bos" style="margin-top:0">Henüz bilet eklenmedi.</p>';
       (x.biletler || []).forEach(function (b) {
         var vize = b.tur === 'vize', gecti = !vize && b.tarih && gunSayisi(bugun, b.tarih) < 0, svg = qrSvg(b.qr);
-        h += '<article class="kart bilet" data-bilet="' + esc(b.id) + '"' + (gecti ? ' style="opacity:.6"' : '') + '><div class="kart-etiket"><span>' + ({ tren: '🚄 Tren', ucak: '✈️ Uçak', vize: '🛂 Vize' }[b.tur] || '🎫 Bilet') + '</span><span>' + (b.tarih && !vize ? esc(gunEtiketi(b.tarih, bugun)) : '') + '</span></div>' +
+        h += '<article class="kart bilet" data-bilet="' + esc(b.id) + '"' + (gecti ? ' style="opacity:.6"' : '') + '><div class="kart-etiket"><span>' + ({ tren: '🚄 Tren', ucak: '✈️ Uçak', vize: '🛂 Vize', giris: '🎟️ Giriş belgesi' }[b.tur] || '🎫 Bilet') + '</span><span>' + (b.tarih && !vize ? esc(gunEtiketi(b.tarih, bugun)) : '') + '</span></div>' +
           '<div style="font-size:17px;font-weight:700;margin-bottom:2px">' + esc(b.baslik || 'Bilet') + '</div>' +
           '<div style="font-size:14px;color:var(--yazi2);margin-bottom:10px">' + (b.tarih ? esc(tarihYaz(b.tarih)) : '') + (b.saat ? ' · ' + esc(b.saat) : '') + '</div>' +
           (svg ? '<div class="bilet-qr" style="background:#fff;border-radius:12px;padding:10px;width:100%;max-width:320px;margin:0 auto;box-sizing:border-box">' + svg + '</div>' : '') +
@@ -1046,8 +1046,18 @@ details.tum[open] summary::after{content:'▴'}
   // Program satırı ↔ bilet: aynı gün, türüne uyan (tren / uçak) satırlardan bilet saatine en yakını
   function programBiletleri() {
     var d = tumBiletler(), prog = programListesi(), m = {};
+    var ekle = function (p, b) { var a = p.tarih + '|' + p.saat + '|' + p.baslik; m[a] = m[a] || []; if (m[a].indexOf(b.id) < 0) m[a].push(b.id); };
+    var sade = function (t) { return String(t || '').toLocaleLowerCase('tr').replace(/\s+/g, ' ').trim(); };
     d.forEach(function (x) {
-      var b = x.b; if (!b.tarih) return;
+      var b = x.b, e = b.etkinlik;
+      // Ofis belgeyi bir program satırına bağladıysa (ör. Ravza randevusu) yalnızca o satır: önce aynı gün + aynı başlık, yoksa aynı gün + aynı saat
+      if (e && e.tarih) {
+        var p = prog.filter(function (q) { return q.tarih === e.tarih && sade(q.baslik) === sade(e.baslik); })[0] ||
+                prog.filter(function (q) { return q.tarih === e.tarih && e.saat && q.saat === e.saat; })[0];
+        if (p) ekle(p, b);
+        return;
+      }
+      if (!b.tarih) return;
       var re = b.tur === 'ucak' ? /u[çc]a[kğg]|havaliman|terminal|u[çc]u[şs]|bini[şs]|airport/i : b.tur === 'tren' ? /tren|gar[ıi]\b|garı|haremeyn|train/i : null; if (!re) return;
       var aday = prog.filter(function (p) { return p.tarih === b.tarih && re.test((p.baslik || '') + ' ' + (p.yer || '')); });
       if (!aday.length) return;
@@ -1056,13 +1066,14 @@ details.tum[open] summary::after{content:'▴'}
       else en = aday.filter(function (p) { return guclu.test(p.baslik || ''); })[0] || aday[0];
       // binişe en yakın satır + ondan önceki 6 saat içindeki havalimanı/gar satırları (ör. 09:30 havalimanı buluşması → 13:20 uçuş)
       var es = saatDk(en.saat), secilen = aday.filter(function (p) { var ps = saatDk(p.saat); return p === en || (es != null && ps != null && ps <= es && es - ps <= 360); });
-      secilen.forEach(function (p) { var a = p.tarih + '|' + p.saat + '|' + p.baslik; m[a] = m[a] || []; if (m[a].indexOf(b.id) < 0) m[a].push(b.id); });
+      secilen.forEach(function (p) { ekle(p, b); });
     });
     return m;
   }
   function biletDugmesi(p, m) {
     var l = m && m[p.tarih + '|' + p.saat + '|' + p.baslik]; if (!l) return '';
-    return '<button type="button" class="bilet-goster" data-eylem="bilet-goster" data-bilet="' + esc(l[0]) + '">🎫 Biletimi göster</button>';
+    var b = (tumBiletler().filter(function (x) { return String(x.b.id) === String(l[0]); })[0] || {}).b || {};
+    return '<button type="button" class="bilet-goster" data-eylem="bilet-goster" data-bilet="' + esc(l[0]) + '">' + (b.tur === 'giris' ? '🎟️ Giriş belgemi göster' : '🎫 Biletimi göster') + '</button>';
   }
   function zamanCizelgesi(liste, simdiDk) {
     var aktifVerildi = false, pb = programBiletleri();

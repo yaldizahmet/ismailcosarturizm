@@ -853,6 +853,22 @@ with sync_playwright() as p:
     kontrol(p2.locator('.bilet[data-bilet="1"]').count() == 1 and p2.evaluate("(() => { const r = document.querySelector('.bilet[data-bilet=\"1\"]').getBoundingClientRect(); return r.top >= -5 && r.top < innerHeight; })()"),
             'Program: "Biletimi göster" bileti açıp o bilete kaydırıyor')
     c2.close()
+    # Giriş belgesi (Ravza) ofisin bağladığı program satırında çıkıyor (saat sonradan değişse de başlıktan bulunuyor)
+    KR = dict(KAFILE, program=KAFILE['program'] + [{'tarih': '2026-11-15', 'saat': '16:30', 'baslik': 'Bayanların Ravza randevusu', 'yer': 'OTEL LOBİSİ'},
+                                                    {'tarih': '2026-11-15', 'saat': '22:20', 'baslik': 'ERKEKLERİN RAVZA RANDEVUSU', 'yer': 'OTEL LOBİSİ'}])
+    _gir = {'id': 7, 'tur': 'giris', 'baslik': 'BAYANLARIN RAVZA RANDEVUSU', 'tarih': '2026-11-15', 'saat': '16:00', 'qr': QR_METIN, 'resim': RESIM,
+            'etkinlik': {'tarih': '2026-11-15', 'saat': '16:00', 'baslik': 'BAYANLARIN RAVZA RANDEVUSU'}}
+    BILETLER[ER1]['biletler'].append(_gir)
+    c3 = bilet_baglam(KR); e3 = []; p3 = sayfa(c3, e3, URL + '#TEST-ABCDE~' + ER1); p3.wait_for_timeout(800)
+    p3.evaluate("document.querySelector('details.tum') && (document.querySelector('details.tum').open = true); 0"); p3.wait_for_timeout(200)
+    _bs = p3.locator('.zc-satir:has(.bilet-goster)'); _bt = [_bs.nth(i).inner_text() for i in range(_bs.count())]
+    _rv = [x for x in _bt if 'Ravza' in x or 'RAVZA' in x]
+    kontrol(len(_rv) == 1 and 'Bayanların' in _rv[0] and 'Giriş belgemi göster' in _rv[0] and not e3,
+            'Giriş belgesi: düğme yalnızca ofisin bağladığı Ravza satırında ("Giriş belgemi göster"); saat değişmiş olsa da başlıktan bulunuyor', [x[:50] for x in _bt])
+    p3.locator('.zc-satir:has-text("Bayanların") .bilet-goster').click(); p3.wait_for_timeout(400)
+    kontrol(p3.locator('.bilet[data-bilet="7"]').count() == 1 and '🎟️ Giriş belgesi' in p3.locator('.bilet[data-bilet="7"]').text_content(),
+            'Giriş belgesi: düğme belgeyi açıyor; kartta "🎟️ Giriş belgesi" yazıyor')
+    c3.close(); BILETLER[ER1]['biletler'].remove(_gir)
     # Kişisel çıkış: grup açık kalır, kişisel bilgiler silinir
     pg.click('.alt-menu [data-sekme="bugun"]'); pg.wait_for_timeout(200); pg.click('#biletKarti'); pg.wait_for_timeout(300)
     pg.click('#kisiIkon'); pg.wait_for_timeout(150); pg.click('#pmCikis'); pg.wait_for_timeout(300)

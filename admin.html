@@ -1408,7 +1408,10 @@ function katilimciCiz() {
 // ── Biletler ve kişisel linkler ──
 // Her katılımcının gizli bir erişim kodu var (kafile_katilimcilar.erisim). Kişisel link: /kafile/#KOD~erisim
 // Misafir uygulaması bu kodla yalnızca o kişinin biletlerini alır (biletlerim RPC). Grup kodu tek başına bilet göstermez.
-const BILET_TURLERI = { tren: '🚄 Tren', ucak: '✈️ Uçak', vize: '🛂 Vize', diger: '🎫 Diğer' };
+const BILET_TURLERI = { tren: '🚄 Tren', ucak: '✈️ Uçak', vize: '🛂 Vize', giris: '🎟️ Giriş belgesi (Ravza vb.)', diger: '🎫 Diğer' };
+// Belgenin bağlanacağı program satırları (misafirde o satırda "Biletimi göster" çıkar)
+function biletEtkinlikleri() { return ((KT.kafile && KT.kafile.program) || []).filter(p => p && p.baslik && p.tarih).slice().sort((a, b) => String(a.tarih).localeCompare(String(b.tarih)) || String(a.saat || '').localeCompare(String(b.saat || ''))); }
+function biletEtkinlikSec(v) { const e = biletEtkinlikleri()[+v]; biletAlanlariOku(); KT.blEtkinlik = v; if (e) { KT.blBaslik = e.baslik; KT.blTarih = e.tarih; KT.blSaat = e.saat || ''; } katilimciCiz(); }
 // "Birlikte görüneceği kişi" seçilmiş kişi (çocuk, telefonu olmayan yakın…) o kişinin girişinde görünür; kendisine ayrı link gönderilmez
 function cocukMu(x) { return x.kat.veli_id != null; }
 function cocuklari(x) { return KT.liste.filter(y => y.kat.veli_id === x.kat.id); }
@@ -1435,7 +1438,7 @@ function biletPanelHtml() {
   const secenek = sec => '<option value="">— Kişi seçin —</option>' + KT.liste.map(x => `<option value="${x.kat.id}" ${String(x.kat.id) === String(sec) ? 'selected' : ''}>${esc(x.m.ad)}</option>`).join('');
   return `<div class="bilet-panel">
     <div style="background:#f7f8fb;border:1px solid #e3e6ee;border-radius:10px;padding:14px 16px;margin-bottom:14px">
-      <h4 style="margin:0 0 6px">🎫 Bilet ve vize yükle</h4>
+      <h4 style="margin:0 0 6px">🎫 Bilet, vize ve giriş belgesi yükle</h4>
       <p style="font-size:12.5px;color:#666;margin:0 0 10px;line-height:1.6">Biletlerin ekran görüntülerini ya da <b>PDF</b> dosyasını seçin (birden çok seçebilirsiniz). PDF'teki her sayfa ayrı belge sayılır; herkesin vizesi tek PDF'teyse o dosyayı seçmeniz yeterli. QR kod ve belgedeki isim otomatik okunur, kişi kendiliğinden seçilir; kontrol edip kaydedin. Misafir biletini yalnızca <b>kişisel linkiyle</b> görür.</p>
       <div class="form-row">
         <div class="form-group"><label>Tür</label><select id="bl_tur">${Object.keys(BILET_TURLERI).map(t => `<option value="${t}" ${(KT.blTur || 'tren') === t ? 'selected' : ''}>${BILET_TURLERI[t]}</option>`).join('')}</select></div>
@@ -1443,6 +1446,8 @@ function biletPanelHtml() {
         <div class="form-group"><label>Tarih</label><input id="bl_tarih" type="date" value="${esc(KT.blTarih || '')}" min="${esc(bugun)}"></div>
         <div class="form-group"><label>Saat</label><input id="bl_saat" type="time" value="${esc(KT.blSaat || '')}"></div>
       </div>
+      <div class="form-row"><div class="form-group" style="flex:1"><label>Programdaki etkinlik <span style="font-weight:400;text-transform:none;color:#888">(isteğe bağlı — seçilirse misafirde o satırda "Biletimi göster" çıkar; Ravza randevusu gibi)</span></label>
+        <select id="bl_etkinlik" onchange="biletEtkinlikSec(this.value)"><option value="">— Seçilmedi (tren/uçak kendiliğinden eşleşir) —</option>${biletEtkinlikleri().map((p, i) => `<option value="${i}" ${String(KT.blEtkinlik ?? '') === String(i) ? 'selected' : ''}>${esc(kisaTarih(p.tarih))} ${esc(p.saat || '')} · ${esc(p.baslik)}</option>`).join('')}</select></div></div>
       <label class="btn btn-navy" style="display:inline-flex;cursor:pointer">📷 Bilet / vize dosyalarını seç (resim ya da PDF)<input type="file" id="bl_dosya" accept="image/*,application/pdf,.pdf" multiple style="display:none" onchange="biletDosyalari(this)"></label>
       <div id="bl_onizleme">${yb.length ? `<div style="margin-top:12px;display:grid;gap:10px">${yb.map((b, i) => `<div class="yeni-bilet" style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;border:1px solid #e3e6ee;background:#fff;border-radius:8px;padding:8px">
           <img src="${b.resim}" alt="" style="width:64px;height:86px;object-fit:cover;border-radius:6px;border:1px solid #ddd">
@@ -1456,7 +1461,7 @@ function biletPanelHtml() {
     <div style="overflow-x:auto"><table class="fiyat-tablo bilet-tablo"><thead><tr><th>Ad soyad</th><th>Biletler</th><th>Kullanıcı adı / şifre</th><th title="Kişisel linki ya da kullanıcı adıyla uygulamayı en son ne zaman açtı">Son giriş</th><th>Kişisel link</th><th title="Giriş yapınca başka kişileri (eşi, çocuğu) kendi telefonuna ekleyebilir">Başkasını ekleyebilir</th></tr></thead><tbody>
       ${KT.liste.map(x => { const bl = (KT.biletler || []).filter(b => b.katilimci_id === x.kat.id).sort((a, b) => String(a.tarih || '') .localeCompare(String(b.tarih || '')) || String(a.saat || '').localeCompare(String(b.saat || ''))); const tel = waTel(x.m.telefon);
         return `<tr class="bilet-satir" data-kat="${x.kat.id}"><td style="white-space:nowrap">${esc(x.m.ad)}</td>
-          <td>${bl.length ? bl.map(b => `<span class="bilet-cip" style="display:inline-flex;align-items:center;gap:6px;background:#eef2f9;border-radius:14px;padding:3px 4px 3px 10px;margin:2px;font-size:12.5px">${BILET_TURLERI[b.tur] ? BILET_TURLERI[b.tur].split(' ')[0] : '🎫'} ${esc(b.baslik || 'Bilet')}${b.tarih ? ' · ' + kisaTarih(b.tarih) : ''}${b.saat ? ' ' + esc(b.saat) : ''}${b.qr ? '' : ' <span title="QR okunamadı">⚠️</span>'}<button class="bilet-sil" title="Bileti sil" onclick="biletSil(${b.id})" style="border:0;background:#fff;border-radius:50%;width:20px;height:20px;cursor:pointer;line-height:1">×</button></span>`).join('') : '<span style="color:#999;font-size:12.5px">—</span>'}</td>
+          <td>${bl.length ? bl.map(b => `<span class="bilet-cip" style="display:inline-flex;align-items:center;gap:6px;background:#eef2f9;border-radius:14px;padding:3px 4px 3px 10px;margin:2px;font-size:12.5px">${BILET_TURLERI[b.tur] ? BILET_TURLERI[b.tur].split(' ')[0] : '🎫'} ${esc(b.baslik || 'Bilet')}${b.tarih ? ' · ' + kisaTarih(b.tarih) : ''}${b.saat ? ' ' + esc(b.saat) : ''}${b.etkinlik ? ' <span class="bilet-etkinlik" title="Programda: ' + esc(b.etkinlik.baslik || '') + '">📌</span>' : ''}${b.qr ? '' : ' <span title="QR okunamadı">⚠️</span>'}<button class="bilet-sil" title="Bileti sil" onclick="biletSil(${b.id})" style="border:0;background:#fff;border-radius:50%;width:20px;height:20px;cursor:pointer;line-height:1">×</button></span>`).join('') : '<span style="color:#999;font-size:12.5px">—</span>'}</td>
           <td class="giris-bilgi" style="white-space:nowrap;font-family:ui-monospace,Menlo,monospace;font-size:13px">${cocukMu(x) && x.kat.veli_id ? '<span style="color:#999;font-family:inherit">—</span>' : esc(x.kat.kullanici_adi || '') + '<br><span style="color:#555">' + esc(x.kat.sifre || '') + '</span>'}</td>
           <td class="son-giris" style="white-space:nowrap;font-size:12.5px">${cocukMu(x) ? '<span style="color:#999">—</span>' : sonGirisYaz(x.kat.son_giris)}</td>
           <td style="white-space:nowrap">${cocukMu(x) ? `<div class="veli-hucre" style="font-size:12.5px;color:#555">🔗 ${esc((KT.liste.find(y => y.kat.id === x.kat.veli_id) || { m: { ad: '?' } }).m.ad)} ile birlikte görünür <button class="btn btn-navy veli-kaldir" style="padding:2px 8px;font-size:12px;margin-left:4px" onclick="veliAta(${x.kat.id}, '')">Ayır</button></div>` : `${tel ? `<a class="btn kisisel-link" style="background:#25D366;color:#fff;text-decoration:none;padding:5px 10px" target="_blank" rel="noopener" href="https://wa.me/${tel}?text=${encodeURIComponent(kisiselMesaj(x))}">📲 Gönder</a>` : ''} <button class="btn btn-navy link-kopyala" style="padding:5px 10px" onclick="kisiselLinkKopyala(${x.kat.id})">📋 Kopyala</button>${cocuklari(x).length ? `<div style="font-size:12px;color:#555;margin-top:4px">+ ${cocuklari(x).map(y => esc(y.m.ad)).join(', ')}</div>` : ''}`}</td>
@@ -1468,6 +1473,7 @@ function biletPanelHtml() {
 function biletAlanlariOku() {
   const g = id => document.getElementById(id);
   if (g('bl_tur')) { KT.blTur = g('bl_tur').value; KT.blBaslik = g('bl_baslik').value.trim(); KT.blTarih = g('bl_tarih').value; KT.blSaat = g('bl_saat').value; }
+  if (g('bl_etkinlik')) KT.blEtkinlik = g('bl_etkinlik').value;
 }
 function jsqrYukle() {
   if (window.jsQR) return Promise.resolve();
@@ -1610,11 +1616,12 @@ async function biletleriKaydet() {
   if (uyusmaz.length && !confirm('⚠️ ' + uyusmaz.map(b => { const x = KT.liste.find(y => String(y.kat.id) === String(b.katId)); return 'Belgede ' + b.ocr.yazi + ' yazıyor, seçilen kişi: ' + (x ? x.m.ad : '?'); }).join('\n⚠️ ') + '\n\nYine de kaydedilsin mi?')) return;
   const eskiVize = KT.blTur === 'vize' ? (KT.biletler || []).filter(b => b.tur === 'vize' && yb.some(y => +y.katId === b.katilimci_id)) : [];
   if (eskiVize.length && !confirm(`${new Set(eskiVize.map(b => b.katilimci_id)).size} kişinin daha önce yüklenmiş vizesi yenisiyle değiştirilecek. Devam edilsin mi?`)) return;
-  const satirlar = yb.map(b => ({ katilimci_id: +b.katId, tur: KT.blTur || 'tren', baslik: KT.blBaslik || '', tarih: KT.blTarih || null, saat: KT.blSaat || null, qr: b.qr || null, resim: b.resim }));
+  const et = KT.blEtkinlik !== '' && KT.blEtkinlik != null ? biletEtkinlikleri()[+KT.blEtkinlik] : null;
+  const satirlar = yb.map(b => ({ katilimci_id: +b.katId, tur: KT.blTur || 'tren', baslik: KT.blBaslik || '', tarih: KT.blTarih || null, saat: KT.blSaat || null, qr: b.qr || null, resim: b.resim, etkinlik: et ? { tarih: et.tarih, saat: et.saat || '', baslik: et.baslik } : null }));
   const { error } = await sb.from('kafile_biletler').insert(satirlar);
   if (error) { toast('❌ ' + error.message, 'error'); return; }
   if (eskiVize.length) { const { error: e2 } = await sb.from('kafile_biletler').delete().in('id', eskiVize.map(b => b.id)); if (e2) toast('⚠️ Eski vizeler silinemedi: ' + e2.message, 'error'); }
-  toast(`✅ ${satirlar.length} bilet kaydedildi`, 'success'); KT.yeniBilet = []; KT.biletModu = true; kafileKatilimcilar(KT.kafile.id);
+  toast(`✅ ${satirlar.length} bilet kaydedildi`, 'success'); KT.yeniBilet = []; KT.blEtkinlik = ''; KT.biletModu = true; kafileKatilimcilar(KT.kafile.id);
 }
 async function biletSil(id) {
   const b = (KT.biletler || []).find(x => x.id === id), x = b && KT.liste.find(y => y.kat.id === b.katilimci_id);
