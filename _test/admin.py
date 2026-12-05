@@ -923,6 +923,31 @@ with sync_playwright() as p:
     kontrol(len(v) == 1 and v[0]['tur'] == 'giris' and v[0]['etkinlik'] == {'tarih': '2026-12-18', 'saat': '16:00', 'baslik': 'BAYANLARIN RAVZA RANDEVUSU'} and v[0]['baslik'] == 'BAYANLARIN RAVZA RANDEVUSU'
             and tp.locator('.bilet-satir[data-kat="801"] .bilet-etkinlik').count() == 1,
             'Giriş belgesi: kaydedilince program satırına bağlanıyor, tabloda 📌 ile görünüyor', v[0] if v else tp.evaluate('window.__onay'))
+    # Grup bileti: tek belge gruptaki herkese
+    tp.select_option('#bl_tur', 'ucak'); tp.select_option('#bl_etkinlik', ''); tp.fill('#bl_baslik', 'ESB-JED, MED-ESB'); tp.fill('#bl_tarih', '2026-12-10'); tp.fill('#bl_saat', '13:20')
+    tp.set_input_files('#bl_dosya', [os.path.join(HERE, 'dosya', 'bilet_foto_1.gif')]); tp.wait_for_selector('.yeni-bilet', timeout=10000); tp.wait_for_timeout(500)
+    _n = tp.evaluate('KT.liste.length')
+    tp.check('.bl_herkes'); tp.wait_for_timeout(200)
+    kontrol(tp.locator('.bl_kisi').is_disabled() and str(_n) in tp.locator('.yeni-bilet').inner_text(), 'Grup bileti: "Gruptaki herkese ekle" işaretlenince kişi seçimi kapanıyor, kişi sayısı yazıyor')
+    tp.evaluate('window.__islem = []; window.__onay = []'); tp.click('#biletKaydetBtn'); tp.wait_for_timeout(700)
+    ek = [i for i in tp.evaluate('window.__islem') if i['tablo'] == 'kafile_biletler' and i['tur'] == 'insert']; v = ek[0]['veri'] if ek else []
+    kontrol(len(v) == _n and sorted(x['katilimci_id'] for x in v) == sorted(tp.evaluate('KT.liste.map(x => x.kat.id)')) and all(x['tur'] == 'ucak' and x['baslik'] == 'ESB-JED, MED-ESB' for x in v)
+            and tp.evaluate('window.__onay') and 'hepsine' in tp.evaluate('window.__onay')[0],
+            'Grup bileti: kaydedince sorup aynı belgeyi gruptaki herkese ayrı ayrı ekliyor', (len(v), _n, tp.evaluate('window.__onay')))
+    # Uçak rezervasyon PDF'i: PNR, uçuşlar ve kişi kişi bilet numarası; PDF'in kendisi kaydedilmiyor
+    tp.set_input_files('#bl_rez', [os.path.join(HERE, 'dosya', 'rezervasyon.pdf')]); tp.wait_for_selector('.rez-satir', timeout=15000); tp.wait_for_timeout(300)
+    _rs = tp.locator('.rez-satir'); _rt = [_rs.nth(i).inner_text() for i in range(_rs.count())]
+    kontrol(_rs.count() == 3 and 'TST123' in tp.locator('.rez-kutu').inner_text() and 'VF1567' in tp.locator('.rez-kutu').inner_text() and '✅ Deneme Kişi Bir' in _rt[0] and '✅ Deneme Çocuk' in _rt[1]
+            and tp.locator('.rez-eslesmedi').count() == 1 and 'Deneme Kişi Üç' in tp.locator('.rez-eksik').inner_text() and not errs,
+            'Rezervasyon PDF: PNR, uçuşlar ve bilet numaraları okunuyor; satıra bölünmüş isim dahil kişiler eşleşiyor, eşleşmeyen ve PDF\'te olmayan gösteriliyor', (_rt, errs))
+    tp.evaluate('window.__islem = []; window.__onay = []'); tp.click('#rezKaydetBtn'); tp.wait_for_timeout(800)
+    ek = [i for i in tp.evaluate('window.__islem') if i['tablo'] == 'kafile_biletler' and i['tur'] == 'insert']; v = ek[0]['veri'] if ek else []
+    _sil = [i for i in tp.evaluate('window.__islem') if i['tablo'] == 'kafile_biletler' and i['tur'] == 'delete']
+    _b801 = sorted((x['tarih'], x['saat'], x['baslik']) for x in v if x['katilimci_id'] == 801)
+    kontrol(len(v) == 4 and all(x['resim'] is None and x['qr'] is None and x['tur'] == 'ucak' for x in v)
+            and _b801 == [('2026-12-10', '13:20', 'VF1567 · Ankara → Cidde · PNR TST123 · Bilet 204-1111111111'), ('2026-12-20', '20:05', 'VF570 · Medine → Ankara · PNR TST123 · Bilet 204-1111111111')]
+            and _sil and tp.evaluate('window.__onay') and 'uçuş eklenecek' in tp.evaluate('window.__onay')[0],
+            'Rezervasyon PDF: her kişiye gidiş ve dönüş ayrı uçuş olarak (PNR + kendi bilet no) ekleniyor, resim kaydedilmiyor, eski uçak biletleri kaldırılıyor', (_b801, len(v), _sil[:1]))
     tp.set_viewport_size({'width': 390, 'height': 844}); tp.wait_for_timeout(200)
     kontrol(tp.evaluate('document.documentElement.scrollWidth') <= 391, 'Biletler: telefonda sayfa taşmıyor')
     tp.close()
