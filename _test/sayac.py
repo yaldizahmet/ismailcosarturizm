@@ -215,9 +215,9 @@ with sync_playwright() as p:
     kontrol(ad.count() == 5 and 'ofisimize' in ad.nth(0).inner_text() and dg[0].startswith('https://wa.me/') and dg[1:] == ['iletisim.html', '#iletisim']
             and pg.evaluate('document.documentElement.scrollWidth <= innerWidth') and not errs, 'Ana sayfa: 5 kayıt adımı; WhatsApp, Ofis adresi ve Formu doldurun düğmeleri; telefonda taşma yok', [dg, errs])
     hic = pg.evaluate("Array.from(document.querySelectorAll('#programlar .tour-card')).map(k => [k.querySelector('h3').innerText, /🌙/.test(k.innerText)])")
-    hk = pg.evaluate("[hicriAraligi({kategori:'umre',tarih:'2026-12-10',donus_tarihi:'2026-12-23'}), hicriAraligi({kategori:'diger',tarih:'2026-12-10'}), hicriAraligi({kategori:'hac',tarih:'bozuk'})]")
-    kontrol(any(h for _, h in hic) and hk[0] == '1–14 Recep 1448' and hk[1] == '' and hk[2] == '' and not errs,
-            'Tur kartları: umre/hac turlarında hicri tarih (Ümmü\'l-Kurâ: 10–23 Aralık 2026 = 1–14 Recep 1448); kültür turunda ve hatalı tarihte yok', [hk, hic[:3]])
+    hk = pg.evaluate("[hicriAraligi({kategori:'umre',tarih:'2026-12-10',donus_tarihi:'2026-12-23'}), hicriAraligi({kategori:'diger',tarih:'2026-12-10'}), hicriAraligi({kategori:'hac',tarih:'bozuk'}), hicriAraligi({kategori:'umre',tarih:'2027-01-25',donus_tarihi:'2027-02-07'})]")
+    kontrol(any(h for _, h in hic) and hk[0] == '1–14 Recep 1448' and hk[1] == '' and hk[2] == '' and hk[3] == '17–30 Şaban 1448' and not errs,
+            'Tur kartları: umre/hac turlarında hicri tarih (Ümmü\'l-Kurâ: 10–23 Aralık 2026 = 1–14 Recep 1448; ay adları tarayıcı dilinden bağımsız Türkçe, ör. Şaban); kültür turunda ve hatalı tarihte yok', [hk, hic[:3]])
     pg.goto(YEREL + '/tur-detay.html?id=umre-aralik', wait_until='domcontentloaded'); pg.wait_for_timeout(1200)
     pg.evaluate("window.__yazdir = 0; window.print = function(){ window.__yazdir++; window.__baslik = document.title; }; 0")
     pg.click('#turPdf'); pg.wait_for_timeout(200)
