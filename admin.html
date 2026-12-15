@@ -366,7 +366,7 @@ async function renderAna() {
   const e3 = document.getElementById('anaDogum');
   if (e3) e3.innerHTML = dogumKartHtml(mus || []);
   const bg = new Date(); bg.setHours(0, 0, 0, 0);
-  sb.from('ziyaretler').select('ziyaretci').gte('zaman', bg.toISOString()).limit(20000).then(({ data: zz, error: ze }) => {
+  hepsiniGetir(() => sb.from('ziyaretler').select('ziyaretci').gte('zaman', bg.toISOString()).order('id', { ascending: true })).then(({ data: zz, error: ze }) => {
     const e4 = document.getElementById('anaZiyaret');
     if (e4 && !ze) e4.textContent = 'Bugün ' + new Set((zz || []).map(x => x.ziyaretci)).size + ' ziyaretçi';
   });
@@ -2493,13 +2493,25 @@ function zyBarlar(liste) { // [{ad, deger}] → yatay çubuklar
     <div style="grid-column:1/-1;height:7px;background:#eef1f5;border-radius:4px"><div style="height:100%;width:${Math.max(2, Math.round(x.deger / en * 100))}%;background:#C9972B;border-radius:4px"></div></div></div>`).join('');
 }
 let ZY_VERI = null, ZY_SECILI = null; // son çekilen kayıtlar; grafikte seçili gün/saat (dokununca)
+// Supabase bir istekte en çok 1000 satır döndürür; sayfa sayfa hepsini al
+async function hepsiniGetir(sorgu, ust = 50000) {
+  let tum = [];
+  for (let i = 0; i < ust; i += 1000) {
+    const { data, error } = await sorgu().range(i, i + 999);
+    if (error) return { data: null, error };
+    tum = tum.concat(data || []);
+    if (!data || data.length < 1000) break;
+  }
+  return { data: tum, error: null };
+}
+
 async function renderZiyaret() {
   const el = document.getElementById('sayfa-ziyaret');
   el.innerHTML = '<div class="loading">⏳ Yükleniyor...</div>';
   const bugun = new Date(); bugun.setHours(0, 0, 0, 0);
   const bas = new Date(bugun.getTime() - (ZY_GUN - 1) * 86400000);
   const [{ data, error }, { data: tl }] = await Promise.all([
-    sb.from('ziyaretler').select('zaman,sayfa,kaynak,cihaz,ziyaretci,ulke').gte('zaman', bas.toISOString()).order('zaman', { ascending: true }).limit(20000),
+    hepsiniGetir(() => sb.from('ziyaretler').select('zaman,sayfa,kaynak,cihaz,ziyaretci,ulke').gte('zaman', bas.toISOString()).order('zaman', { ascending: true }).order('id', { ascending: true })),
     sb.from('turlar').select('id,baslik')]);
   if (error) { el.innerHTML = '<div class="card">❌ ' + esc(error.message) + '</div>'; return; }
   const turAd = {}; (tl || []).forEach(x => turAd[x.id] = x.baslik);

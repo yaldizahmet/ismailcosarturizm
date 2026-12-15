@@ -30,7 +30,7 @@ window.__DB.kullanici_rolleri = [{ user_id: 'test-uid', rol: window.__ROL || 'ad
         var uy = function(r){ return filtre.every(function(f){ return f[2] === 'in' ? f[1].indexOf(r[f[0]]) >= 0 : r[f[0]] === f[1]; }); };
         if (mod === 'update') { tum.forEach(function(r){ if (uy(r)) Object.assign(r, yuk); }); window.__islem.push({tablo: t, tur: 'update', veri: yuk, filtre: filtre}); }
         if (mod === 'delete') { window.__DB[t] = tum.filter(function(r){ return !uy(r); }); window.__islem.push({tablo: t, tur: 'delete', filtre: filtre}); }
-        var d = mod === 'select' ? (tek ? (satir[0] || null) : satir) : null;
+        var d = mod === 'select' ? (tek ? (satir[0] || null) : satir.slice(0, 1000)) : null;   /* gerçek Supabase de bir istekte en çok 1000 satır döndürür */
         return Promise.resolve({ data: d, error: null }).then(ok, hata);
       }
     };
@@ -695,7 +695,16 @@ with sync_playwright() as p:
     dp.locator('.zy-donem', has_text='Bugün').click(); dp.wait_for_timeout(500)
     kontrol(dp.locator('.zy-kutular > div').first.inner_text().startswith('3') and dp.locator('.zy-grafik > div').count() == 24 and dp.evaluate('document.documentElement.scrollWidth') <= 391 and not errs,
             'Ziyaretçiler: "Bugün" saat saat; telefonda taşmıyor', errs)
-    dp.evaluate("sekmeAc('kafile')"); dp.wait_for_timeout(400)
+    # 1000'den fazla kayıt: Supabase tek istekte 1000 satır verdiği için sayfa sayfa alınmalı (eskiden 1000'de takılıyordu)
+    dp.evaluate("""(() => { const eski = window.__DB.ziyaretler; const d = new Date(); d.setHours(12, 0, 0, 0);
+      for (let i = 0; i < 1500; i++) eski.push({ zaman: new Date(d.getTime() + i * 1000).toISOString(), sayfa: '/', kaynak: '', cihaz: 'telefon', ziyaretci: 'z' + i, ulke: 'TR' });
+      sekmeAc('ana'); })()"""); dp.wait_for_timeout(800)
+    kontrol('Bugün 1503 ziyaretçi' in dp.inner_text('#anaZiyaret'), 'Ana sayfa: 1000\'den fazla ziyaret kaydında bugünkü ziyaretçi sayısı eksiksiz', dp.inner_text('#anaZiyaret'))
+    dp.evaluate("sekmeAc('ziyaret')"); dp.wait_for_timeout(500)
+    dp.locator('.zy-donem', has_text='Bugün').click(); dp.wait_for_timeout(800)
+    kut = dp.locator('.zy-kutular > div').all_inner_texts()
+    kontrol(kut[0].startswith('1503') and kut[1].startswith('1504') and not errs, 'Ziyaretçiler: 1000\'den fazla kayıt sayfa sayfa alınıyor, görüntüleme 1000\'de takılmıyor', kut)
+    dp.evaluate("window.__DB.ziyaretler = window.__DB.ziyaretler.slice(0, 6); sekmeAc('kafile')"); dp.wait_for_timeout(400)
     # ── Turu eski müşterilere duyur ──
     dp.evaluate("window.__acilan = []; window.open = function(u){ window.__acilan.push(u); return null; }; localStorage.clear(); sekmeAc('turlar')"); dp.wait_for_timeout(500)
     dp.locator('#sayfa-turlar .tur-item', has_text='umre-kis').locator('.tur-duyur-btn').click(); dp.wait_for_timeout(500)
