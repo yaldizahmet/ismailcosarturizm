@@ -12,6 +12,9 @@
 /* Eski siteden (ismailcosarturizm.com) kalan ve yanlış yazılan adresleri (ör. /Aadmin, /kafle) doğru sayfalara yönlendirir.
    Adresteki kelimeye göre eşleşir; eşleşme yoksa aşağıdaki "Sayfa taşındı" mesajı gösterilir. */
 (function () {
+  /* Yeni eklenen tur için tur/<id>.html saatlik iş çalışana kadar yoktur: o arada tur-detay.html?id=<id> açılır. */
+  var tm = location.pathname.match(/^\/tur\/([A-Za-z0-9_-]{1,80})\.html$/);
+  if (tm) { location.replace('/tur-detay.html?id=' + tm[1]); return; }
   var yol = decodeURIComponent(location.pathname + ' ' + location.search).toLocaleLowerCase('tr');
   var KURALLAR = [
     [/adm[iı]n|y[oö]net[iı]m|panel/, '/admin.html'],

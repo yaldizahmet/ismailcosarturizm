@@ -78,16 +78,26 @@ kontrol(all(n <= 65 for _, n in uzun), 'Tüm sayfa başlıkları 65 karakteri ge
 import xml.dom.minidom
 tsay = sorted(glob.glob(os.path.join(KOK, 't', '*.html'))); kotu = []
 for f in tsay:
-    i = os.path.basename(f)[:-5]; s = open(f, encoding='utf-8').read(); hedef = f'https://ismailcosarturizm.com.tr/tur-detay.html?id={i}'
+    i = os.path.basename(f)[:-5]; s = open(f, encoding='utf-8').read(); hedef = f'https://ismailcosarturizm.com.tr/tur/{i}.html'
     gerek = ['property="og:title"', 'property="og:description"', 'property="og:image" content="https://ismailcosarturizm.com.tr/', 'name="robots" content="noindex',
              f'<link rel="canonical" href="{hedef}">', f'url={hedef}"', f'location.replace("{hedef}"']
     if any(g not in s for g in gerek): kotu.append(i)
 kontrol(len(tsay) >= 1 and not kotu, f'Tur paylaşım sayfaları ({len(tsay)} adet): önizleme etiketleri var, doğru tura yönlendiriyor', kotu)
 try:
     sm = xml.dom.minidom.parse(os.path.join(KOK, 'sitemap.xml')); locs = [n.firstChild.data for n in sm.getElementsByTagName('loc')]
-    kontrol(all(f'https://ismailcosarturizm.com.tr/tur-detay.html?id={os.path.basename(f)[:-5]}' in locs for f in tsay) and len(locs) == len(set(locs)),
+    kontrol(all(f'https://ismailcosarturizm.com.tr/tur/{os.path.basename(f)[:-5]}.html' in locs for f in tsay) and not any('?' in l for l in locs) and len(locs) == len(set(locs)),
             'Site haritası geçerli; her yayındaki tur içinde, tekrar yok', len(locs))
 except Exception as e: kontrol(False, 'Site haritası geçerli XML', e)
+# 3b) Tur detay sayfaları (tur/<id>.html): Google her turu ayrı sayfa görsün (kopya sayılmasın)
+dsay = sorted(glob.glob(os.path.join(KOK, 'tur', '*.html'))); kotu = []; basliklar = []
+for f in dsay:
+    i = os.path.basename(f)[:-5]; s_ = open(f, encoding='utf-8').read(); adres = f'https://ismailcosarturizm.com.tr/tur/{i}.html'
+    gerek = ['<base href="/">', f'<link rel="canonical" href="{adres}">', f'property="og:url" content="{adres}"', 'name="description" content="',
+             f'const turId = "{i}";', '<h1 class="tur-baslik">']
+    if any(g not in s_ for g in gerek) or 'Tur Detayı –' in s_: kotu.append(i)
+    basliklar.append(re.search(r'<title>(.*?)</title>', s_).group(1))
+kontrol({os.path.basename(f) for f in dsay} == {os.path.basename(f) for f in tsay} and not kotu and len(set(basliklar)) == len(basliklar),
+        f'Tur detay sayfaları ({len(dsay)} adet): her turun kendi başlığı, açıklaması ve canonical adresi HTML\'de hazır', kotu)
 
 MASA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36'
 def ac(b, yol, ua=MASA, referrer=None, webdriver_gizle=True, yerel=False):

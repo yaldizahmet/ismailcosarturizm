@@ -1063,8 +1063,8 @@ document.addEventListener('DOMContentLoaded', async function() {
     const kapak = t.gorsel || TUR_KAPAK[t.kategori] || TUR_KAPAK.umre;
     const enAz = enDusukFiyat(t);
     return `<div class="tour-card">
-      <a class="tc-kapak" href="tur-detay.html?id=${encodeURIComponent(t.id)}" style="display:block"><img src="${kapak}" alt="" loading="lazy"><span class="kontenjan" style="${kMap[t.kontenjan]||kMap.var}">${kLabel[t.kontenjan]||'Yer Var'}</span><span class="tc-kalkis">${kalkisaKalan(t)}</span></a>
-      <h3><a href="tur-detay.html?id=${encodeURIComponent(t.id)}" style="color:inherit;text-decoration:none">${t.baslik}</a></h3>
+      <a class="tc-kapak" href="/tur/${encodeURIComponent(t.id)}.html" style="display:block"><img src="${kapak}" alt="" loading="lazy"><span class="kontenjan" style="${kMap[t.kontenjan]||kMap.var}">${kLabel[t.kontenjan]||'Yer Var'}</span><span class="tc-kalkis">${kalkisaKalan(t)}</span></a>
+      <h3><a href="/tur/${encodeURIComponent(t.id)}.html" style="color:inherit;text-decoration:none">${t.baslik}</a></h3>
       <div class="tc-meta">
         <span class="tc-meta-item"><svg class="ikon-k" aria-hidden="true"><use href="#i-takvim"/></svg> <strong>${turTarihAraligi(t)}</strong></span>${hicriAraligi(t)?`<span class="tc-meta-item"><span style="color:var(--text-muted);font-size:12.5px;font-weight:400" title="Hicri takvime göre (Ümmü'l-Kurâ)">🌙 ${hicriAraligi(t)}</span></span>`:''}
         <span class="tc-meta-item"><svg class="ikon-k" aria-hidden="true"><use href="#i-konum"/></svg> ${t.konum}</span>
@@ -1074,7 +1074,7 @@ document.addEventListener('DOMContentLoaded', async function() {
       <div class="tc-bottom">
         <div class="tc-fiyat">${enAz ? `${enAz.toLocaleString('tr-TR')} ${t.para_birimi||''}<small>${odaFiyatlari(t).length > 1 ? 'kişi başı, başlayan fiyatlarla' : 'kişi başı'}</small>` : `<small>Fiyat için bize ulaşın</small>`}</div>
         <div style="display:flex;align-items:center;gap:12px">
-          <a href="tur-detay.html?id=${encodeURIComponent(t.id)}" style="font-size:13px;font-weight:600;color:var(--navy)">Detay →</a>
+          <a href="/tur/${encodeURIComponent(t.id)}.html" style="font-size:13px;font-weight:600;color:var(--navy)">Detay →</a>
           ${kayitBtn}
         </div>
       </div>

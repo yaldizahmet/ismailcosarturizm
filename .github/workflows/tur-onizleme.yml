@@ -1,4 +1,5 @@
-# Tur paylaşım sayfalarını (t/<id>.html + .jpg) ve site haritasındaki tur bağlantılarını günceller.
+# Her tur için Google'ın dizine ekleyeceği sayfayı (tur/<id>.html), paylaşım sayfalarını (t/<id>.html + .jpg)
+# ve site haritasındaki tur bağlantılarını günceller.
 # Admin panelinden tur eklenince/değişince en geç bir saat içinde yansır. Değişiklik yoksa commit atmaz.
 name: Tur önizlemeleri
 on:
@@ -25,7 +26,7 @@ jobs:
           KEY: sb_publishable_bEXKjIeKKN4JrMkOPy3LQg_ZuSlEQNK   # sitede zaten açık olan genel anahtar
         run: |
           set -e
-          curl -fsS "$SB/rest/v1/turlar?select=id,aktif,kategori,baslik,tarih,donus_tarihi,sure,fiyat,para_birimi,konum,gorsel&aktif=eq.true" \
+          curl -fsS "$SB/rest/v1/turlar?select=id,aktif,kategori,baslik,tarih,donus_tarihi,sure,fiyat,para_birimi,konum,gorsel,aciklama,program,otel,kontenjan&aktif=eq.true" \
             -H "apikey: $KEY" -H "Authorization: Bearer $KEY" -o /tmp/turlar.json
           python3 -c "import json; d=json.load(open('/tmp/turlar.json')); assert isinstance(d, list); print(len(d), 'aktif tur')"
           mkdir -p /tmp/gorsel
@@ -46,7 +47,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          git add -A t sitemap.xml
+          git add -A t tur sitemap.xml
           if git diff --cached --quiet; then echo "değişiklik yok"; exit 0; fi
           git config user.name "tur-onizleme"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"

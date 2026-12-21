@@ -527,7 +527,7 @@ document.addEventListener('DOMContentLoaded', async function() {
               ${odaFiyatlari(p).length?`<div><div class="pa-label">Kişi Başı Fiyat</div>${odaFiyatlari(p).map(o=>`<div class="pa-row"><span>${o[0].toLocaleLowerCase('tr')} odada</span><strong>${o[1]} ${p.para_birimi||''}</strong></div>`).join('')}</div>`:''}
             </div>
             <div class="pa-btns">
-              <a href="tur-detay.html?id=${encodeURIComponent(p.id)}" class="btn-prog btn-prog-outline">Programı İncele</a>
+              <a href="/tur/${encodeURIComponent(p.id)}.html" class="btn-prog btn-prog-outline">Programı İncele</a>
               ${p.kontenjan==='dolu'?`<button class="btn-prog" disabled>Kontenjan Dolu</button>`:`<button class="btn-prog" onclick="kayitModalAc('${safe}')">Kayıt Ol →</button>`}
             </div>
           </div>
