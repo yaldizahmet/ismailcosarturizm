@@ -135,7 +135,7 @@
     else if (t.fiyat && t.kategori !== 'umre') fiyat = 'Kişi başı <b>' + esc(t.fiyat) + ' ' + esc(pb) + '</b>';
     var tarihStr = tarih(t.tarih) + (t.donus_tarihi ? ' – ' + tarih(t.donus_tarihi) : '');
     return '<div class="ca-tur">'
-      + '<a class="ca-tur-baslik" href="tur-detay.html?id=' + encodeURIComponent(t.id) + '">' + esc(t.baslik) + ' →</a>'
+      + '<a class="ca-tur-baslik" href="/tur/' + encodeURIComponent(t.id) + '.html">' + esc(t.baslik) + ' →</a>'
       + (tarihStr ? '<div>📅 ' + esc(tarihStr) + (t.sure ? ' · ' + esc(t.sure) : '') + '</div>' : '')
       + (t.otel ? '<div>🏨 ' + esc(t.otel) + '</div>' : '')
       + (fiyat ? '<div>' + fiyat + '</div>' : '')

@@ -7,7 +7,10 @@ görünmüyordu. Bu sayfalar etiketleri hazır taşır, insan açınca da hemen 
 Kullanım:  python3 _araclar/tur_onizleme.py turlar.json [gorsel_klasoru]
   turlar.json  : Supabase'den gelen aktif tur listesi (REST /rest/v1/turlar?aktif=eq.true)
   gorsel_klasoru: (isteğe bağlı) <id>.jpg olarak indirilmiş tur fotoğrafları; varsa 1200×630'a kırpılıp t/ içine yazılır.
-Ayrıca sitemap.xml içindeki <!-- TURLAR --> bölümünü günceller. GitHub Action (.github/workflows/tur-onizleme.yml) saatte bir çalıştırır."""
+Her tur için Google'ın dizine ekleyeceği tur/<id>.html sayfasını da üretir: tur-detay.html'nin kopyasıdır, ama turun
+başlığı, açıklaması, canonical adresi ve özet bilgisi HTML'de hazır gelir. Eskiden bütün turlar tek bir
+tur-detay.html?id=... sayfasından açıldığı için Google hepsini aynı (boş) sayfa sanıp "kopya" sayıyordu.
+Ayrıca sitemap.xml içindeki <!-- TURLAR --> bölümünü günceller (adresler tur/<id>.html). GitHub Action (.github/workflows/tur-onizleme.yml) saatte bir çalıştırır."""
 import html, json, os, re, sys
 
 KOK = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -52,7 +55,7 @@ def aciklama(t):
     return ' · '.join(p) + ' — İsmail Coşar Turizm'
 
 def sayfa(t, gorsel_url):
-    i = t['id']; hedef = f'{SITE}/tur-detay.html?id={i}'
+    i = t['id']; hedef = f'{SITE}/tur/{i}.html'
     b = html.escape(baslik_duzelt(t.get('baslik') or 'Tur')); a = html.escape(aciklama(t))
     return f'''<!DOCTYPE html>
 <html lang="tr">
@@ -77,13 +80,60 @@ def sayfa(t, gorsel_url):
 <meta name="twitter:description" content="{a}">
 <meta name="twitter:image" content="{html.escape(gorsel_url)}">
 <meta http-equiv="refresh" content="0; url={html.escape(hedef)}">
-<script>location.replace({json.dumps(hedef)} + (location.search ? '&' + location.search.slice(1) : ''));</script>
+<script>location.replace({json.dumps(hedef)} + location.search);</script>
 </head>
 <body style="font-family:sans-serif;padding:40px;text-align:center">
 <p><a href="{html.escape(hedef)}">{b}</a></p>
 </body>
 </html>
 '''
+
+def _kisa(s, n):
+    s = re.sub(r'\s+', ' ', str(s or '')).strip()
+    return s if len(s) <= n else s[:n - 1].rsplit(' ', 1)[0] + '…'
+
+def _satirlar(s):
+    return [html.escape(x.strip()) for x in str(s or '').splitlines() if x.strip()]
+
+def detay_sayfasi(t, sablon, gorsel_url):
+    """tur-detay.html şablonundan tura özel, dizine eklenebilir sayfa (tur/<id>.html) üretir.
+    Sayfa açılınca tur yine Supabase'den yüklenip ekrana basılır; buradaki hazır bilgi Google ve JavaScript'siz okuyucular içindir."""
+    i = t['id']; adres = f'{SITE}/tur/{i}.html'
+    bas = baslik_duzelt(t.get('baslik') or 'Tur')
+    b = html.escape(bas); a = html.escape(_kisa((str(t.get('aciklama') or '').replace('\n', ' · ') + ' — ' if t.get('aciklama') else '') + aciklama(t), 300))
+    s = sablon
+    def degistir(eski, yeni):
+        nonlocal s
+        if s.count(eski) != 1: raise SystemExit(f'tur-detay.html şablonunda bulunamadı: {eski[:60]!r}')
+        s = s.replace(eski, yeni)
+    # alt klasörde olduğu için göreli bağlantılar (turlar.html, logo.png ...) site köküne göre çözülsün
+    degistir('<meta charset="UTF-8">', '<meta charset="UTF-8"><base href="/">')
+    degistir('<title>Tur Detayı – İsmail Coşar Turizm</title>',
+             f'<title>{b} | İsmail Coşar Turizm</title>\n<meta name="description" content="{a}">\n'
+             f'<link rel="canonical" href="{adres}">\n<meta property="og:url" content="{adres}">\n'
+             f'<meta property="og:title" content="{b}">\n<meta property="og:description" content="{a}">')
+    degistir('<meta property="og:image" content="https://ismailcosarturizm.com.tr/og-genel.jpg">',
+             f'<meta property="og:image" content="{html.escape(gorsel_url)}">')
+    degistir("const turId = params.get('id');", f"const turId = {json.dumps(i)};")
+    meta = []
+    ta = tarih_araligi(t.get('tarih'), t.get('donus_tarihi'))
+    if ta: meta.append(f'<span class="tur-meta-item">📅 {html.escape(ta)}</span>')
+    if t.get('sure'): meta.append(f'<span class="tur-meta-item">⏱ {html.escape(str(t["sure"]))}</span>')
+    if t.get('konum'): meta.append(f'<span class="tur-meta-item">📍 {html.escape(baslik_duzelt(t["konum"]))}</span>')
+    fiyat = str(t.get('fiyat') or '').strip()
+    fiyat_html = (f'<div class="tur-fiyat-hero"><div><div class="tur-fiyat-lbl">Kişi başı fiyat</div>'
+                  f'<div class="tur-fiyat-num">{html.escape(fiyat)} {html.escape(str(t.get("para_birimi") or ""))}</div></div></div>') if fiyat else ''
+    degistir('<div class="loading">⏳ Yükleniyor...</div>',
+             '<div class="breadcrumb"><a href="index.html">Ana Sayfa</a> › <a href="turlar.html">Turlar</a> › '
+             f'<span>{b}</span></div>\n    <h1 class="tur-baslik">{b}</h1>\n'
+             f'    <div class="tur-meta">{"".join(meta)}</div>\n    {fiyat_html}')
+    bolum = []
+    for baslik, alan in (('Tur Hakkında', 'aciklama'), ('Program', 'program')):
+        sat = _satirlar(t.get(alan))
+        if sat: bolum.append(f'<h2>{baslik}</h2><p>' + '<br>'.join(sat) + '</p>')
+    if t.get('otel'): bolum.append(f'<h2>Otel</h2><p>{html.escape(str(t["otel"]))}</p>')
+    degistir('<div class="detay-main" id="detay-main"></div>', '<div class="detay-main" id="detay-main">' + ''.join(bolum) + '</div>')
+    return s
 
 def gorsel_hazirla(kaynak, hedef):
     """Fotoğrafı 1200×630 (önizleme oranı) kırpıp ~150 KB JPEG olarak yazar. Başarısızsa False."""
@@ -101,6 +151,9 @@ def main():
     gk = sys.argv[2] if len(sys.argv) > 2 else None
     td = os.path.join(KOK, 't'); os.makedirs(td, exist_ok=True)
     yazilan = set()
+    dd = os.path.join(KOK, 'tur'); os.makedirs(dd, exist_ok=True)
+    sablon = open(os.path.join(KOK, 'tur-detay.html'), encoding='utf-8').read()
+    detay_yazilan = set()
     for t in turlar:
         i = t.get('id')
         if not guvenli_id(i) or not t.get('aktif', True): continue
@@ -111,12 +164,15 @@ def main():
             gurl = f'{SITE}/t/{i}.jpg?v={os.path.getsize(jpg)}'  # boyut değişince WhatsApp yeni resmi alsın
             yazilan.add(i + '.jpg')
         open(os.path.join(td, i + '.html'), 'w', encoding='utf-8').write(sayfa(t, gurl)); yazilan.add(i + '.html')
+        open(os.path.join(dd, i + '.html'), 'w', encoding='utf-8').write(detay_sayfasi(t, sablon, gurl)); detay_yazilan.add(i + '.html')
     for f in os.listdir(td):  # artık yayında olmayan turların sayfalarını kaldır
         if f not in yazilan and f.endswith(('.html', '.jpg')): os.remove(os.path.join(td, f))
+    for f in os.listdir(dd):
+        if f not in detay_yazilan and f.endswith('.html'): os.remove(os.path.join(dd, f))
     # site haritası: aktif turların detay sayfaları
     sm = os.path.join(KOK, 'sitemap.xml'); x = open(sm, encoding='utf-8').read()
     blok = '  <!-- TURLAR (otomatik: _araclar/tur_onizleme.py) -->\n' + ''.join(
-        f'  <url>\n    <loc>{SITE}/tur-detay.html?id={t["id"]}</loc>\n    <changefreq>weekly</changefreq>\n    <priority>0.7</priority>\n  </url>\n'
+        f'  <url>\n    <loc>{SITE}/tur/{t["id"]}.html</loc>\n    <changefreq>weekly</changefreq>\n    <priority>0.7</priority>\n  </url>\n'
         for t in turlar if guvenli_id(t.get('id')) and t.get('aktif', True)) + '  <!-- /TURLAR -->\n'
     if '<!-- TURLAR' in x: x = re.sub(r'  <!-- TURLAR.*?<!-- /TURLAR -->\n', lambda m: blok, x, flags=re.S)
     else: x = x.replace('</urlset>', blok + '</urlset>')

@@ -327,7 +327,7 @@ document.addEventListener('DOMContentLoaded', async function() {
         <div class="tc-tags"><span class="tc-tag tc-tag-light">${t.konum}</span></div>
       </div>
       <div class="tc-body">
-        <h3><a href="tur-detay.html?id=${encodeURIComponent(t.id)}" style="color:inherit;text-decoration:none">${t.baslik}</a></h3>
+        <h3><a href="/tur/${encodeURIComponent(t.id)}.html" style="color:inherit;text-decoration:none">${t.baslik}</a></h3>
         ${t.aciklama?`<p style="font-size:13px;color:var(--text-muted);line-height:1.55;margin:4px 0 10px">${satirSonu(t.aciklama)}</p>`:''}
         <div class="tc-meta">
           <span class="tc-meta-item">📅 <strong>${turTarihAraligi(t)}</strong></span>${kalkisaKalan(t)}${hicriAraligi(t)?`<span class="tc-meta-item"><span style="color:var(--text-muted);font-size:12.5px;font-weight:400" title="Hicri takvime göre (Ümmü'l-Kurâ)">🌙 ${hicriAraligi(t)}</span></span>`:''}
@@ -336,7 +336,7 @@ document.addEventListener('DOMContentLoaded', async function() {
         <div class="tc-footer">
           <div class="tc-price"><small>Kişi başı</small>${t.fiyat} ${t.para_birimi}${odaKisaHtml(t)}</div>
           <span class="kontenjan ${kMap[t.kontenjan]||'k-var'}">${kLabel[t.kontenjan]||'Yer Var'}</span>
-          <a href="tur-detay.html?id=${encodeURIComponent(t.id)}" class="btn-sm-navy">Detay →</a>
+          <a href="/tur/${encodeURIComponent(t.id)}.html" class="btn-sm-navy">Detay →</a>
         </div>
       </div>
     </div>`).join('');
