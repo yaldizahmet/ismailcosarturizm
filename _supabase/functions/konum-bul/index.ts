@@ -28,12 +28,14 @@ function adrestenKoordinat(s: string): { lat: number; lng: number } | null {
   for (const d of desen) { const m = d.exec(u); if (m && gecerli(+m[1], +m[2])) return { lat: +m[1], lng: +m[2] }; }
   return null;
 }
-const GOOGLE_ALAN = /^(maps\.app\.goo\.gl|goo\.gl|(www\.)?google\.[a-z.]+|maps\.google\.[a-z.]+)$/i;
+// Yalnızca gerçek Google alan adları: google.com, google.com.tr, google.co.uk, google.de … (google.saldirgan.net gibi adlar geçmez)
+const GOOGLE_ALAN = /^(maps\.app\.goo\.gl|goo\.gl|(www\.|maps\.)?google\.(com|com\.[a-z]{2}|co\.[a-z]{2}|[a-z]{2}))$/i;
+const googleMu = (x: URL) => x.protocol === 'https:' && GOOGLE_ALAN.test(x.hostname);
 
 async function linkCoz(adres: string) {
   let u: URL;
   try { u = new URL(adres); } catch { return { hata: 'Geçersiz bağlantı' }; }
-  if (u.protocol !== 'https:' || !GOOGLE_ALAN.test(u.hostname)) return { hata: 'Yalnızca Google Haritalar bağlantısı kabul edilir' };
+  if (!googleMu(u)) return { hata: 'Yalnızca Google Haritalar bağlantısı kabul edilir' };
   let su = u.toString();
   for (let i = 0; i < 6; i++) {
     const k = adrestenKoordinat(su); if (k) return k;
@@ -41,9 +43,10 @@ async function linkCoz(adres: string) {
     const yer = r.headers.get('location');
     if (r.status >= 300 && r.status < 400 && yer) {
       const y = new URL(yer, su);
-      if (y.protocol !== 'https:' || !GOOGLE_ALAN.test(y.hostname)) {
-        // consent.google.com gibi ara sayfalar: asıl adres "continue" parametresinde
-        const devam = y.searchParams.get('continue'); if (devam) { su = devam; continue; }
+      if (!googleMu(y)) {
+        // consent.google.com gibi ara sayfalar: asıl adres "continue" parametresinde; o da Google olmalı
+        let d: URL | null = null; try { d = new URL(y.searchParams.get('continue') || ''); } catch { d = null; }
+        if (d && googleMu(d)) { su = d.toString(); continue; }
         return { hata: 'Bağlantı Google Haritalar dışına gidiyor' };
       }
       su = y.toString(); continue;

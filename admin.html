@@ -1309,7 +1309,7 @@ function odaKapasite(tip) { // "2 kişilik", "Tek kişilik", ya da otel kısaltm
 function odaSorunlari(kisiler) { // kisiler: [{ ad, odalar }] → [{ otel, no, metin, adlar }]
   const out = [];
   odaAnahtarlari(KT.kafile).forEach(a => {
-    const grup = {};
+    const grup = Object.create(null); // oda numarası '__proto__' gibi bir değer olsa da çökmesin
     kisiler.forEach(k => { const b = odaBilgi(k.odalar, a); if (b.no) (grup[b.no] = grup[b.no] || []).push({ ad: k.ad, tip: b.tip }); });
     Object.keys(grup).forEach(no => {
       const l = grup[no], tipler = [...new Set(l.map(x => x.tip).filter(Boolean))], kap = Math.min(...tipler.map(odaKapasite).filter(Boolean));
@@ -2505,6 +2505,9 @@ async function hepsiniGetir(sorgu, ust = 50000) {
   return { data: tum, error: null };
 }
 
+// Başvuru e-postası mailto bağlantısına yalnızca düz bir adres olarak girsin (?cc=, &body= gibi ekler olmasın)
+function epostaGecerli(e) { return /^[^\s@?&#/,;]+@[^\s@?&#/,;]+\.[^\s@?&#/,;]+$/.test(String(e || '').trim()); }
+
 async function renderZiyaret() {
   const el = document.getElementById('sayfa-ziyaret');
   el.innerHTML = '<div class="loading">⏳ Yükleniyor...</div>';
@@ -2535,7 +2538,7 @@ function zyCiz() {
   // Kutular ve listeler: bir gün/saat seçiliyse yalnızca o dilim
   const zz = secili ? z.filter(secili.f) : z;
   const kisiler = new Set(zz.map(x => gunAnahtar(x.zaman) + x.ziyaretci));
-  const grupla = (anahtar) => { const g = {}; zz.forEach(x => { const a = anahtar(x); (g[a] = g[a] || { kisi: new Set(), sayi: 0 }); g[a].kisi.add(gunAnahtar(x.zaman) + x.ziyaretci); g[a].sayi++; }); return g; };
+  const grupla = (anahtar) => { const g = Object.create(null); zz.forEach(x => { const a = anahtar(x); (g[a] = g[a] || { kisi: new Set(), sayi: 0 }); g[a].kisi.add(gunAnahtar(x.zaman) + x.ziyaretci); g[a].sayi++; }); return g; };
   const sg = grupla(x => x.sayfa), kg = grupla(x => kaynakAdi(x.kaynak)), cg = grupla(x => x.cihaz || 'bilinmiyor'), ug = grupla(x => ulkeAdi(x.ulke));
   const sirala = g => Object.entries(g).map(([ad, v]) => ({ ad, deger: v.kisi.size, sayi: v.sayi })).sort((a, b) => b.deger - a.deger || b.sayi - a.sayi);
   const tel = (cg.telefon ? cg.telefon.kisi.size : 0) + (cg.tablet ? cg.tablet.kisi.size : 0);
@@ -2737,7 +2740,7 @@ async function renderBasvurular() {
         </div>
         <div style="display:flex;gap:16px;flex-wrap:wrap;margin-top:12px;font-size:14px">
           ${tel && b.durum !== 'spam'?`<a href="tel:${esc(tel)}" style="color:#0B1F3A;font-weight:600;text-decoration:none">📞 ${esc(b.telefon)}</a><a href="https://wa.me/${esc(wa)}" target="_blank" style="color:#25D366;font-weight:600;text-decoration:none">💬 WhatsApp</a>`:''}
-          ${b.eposta?`<a href="mailto:${esc(b.eposta)}" style="color:#0B1F3A;text-decoration:none">✉️ ${esc(b.eposta)}</a>`:''}
+          ${b.eposta?(epostaGecerli(b.eposta)?`<a href="mailto:${encodeURIComponent(b.eposta.trim())}" style="color:#0B1F3A;text-decoration:none">✉️ ${esc(b.eposta)}</a>`:`<span>✉️ ${esc(b.eposta)}</span>`):''}
           ${b.hizmet?`<span>🏷 ${esc(b.hizmet)}</span>`:''}
           ${b.kisi_sayisi?`<span>👥 ${esc(b.kisi_sayisi)}${/^\d+$/.test(b.kisi_sayisi)?' kişi':''}</span>`:''}
           ${ekstra.map(([k,v]) => `<span>• ${esc(({'tercih-tarih':'Tercih edilen tarih','kvkk_onay':'KVKK onayı','spam_nedeni':'Spam nedeni'})[k]||k)}: ${esc(v)}</span>`).join('')}

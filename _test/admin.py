@@ -704,6 +704,14 @@ with sync_playwright() as p:
     dp.locator('.zy-donem', has_text='Bugün').click(); dp.wait_for_timeout(800)
     kut = dp.locator('.zy-kutular > div').all_inner_texts()
     kontrol(kut[0].startswith('1503') and kut[1].startswith('1504') and not errs, 'Ziyaretçiler: 1000\'den fazla kayıt sayfa sayfa alınıyor, görüntüleme 1000\'de takılmıyor', kut)
+    # Güvenlik denetimi: kaynak adı '__proto__' / 'constructor' olan ziyaret sayfayı çökertmesin
+    dp.evaluate("""(() => { const d = new Date(); d.setHours(13, 0, 0, 0); window.__DB.ziyaretler = window.__DB.ziyaretler.slice(0, 6);
+      window.__DB.ziyaretler.push({ zaman: d.toISOString(), sayfa: '__proto__', kaynak: 'constructor', cihaz: 'telefon', ziyaretci: 'proto1', ulke: 'TR' });
+      sekmeAc('ana'); sekmeAc('ziyaret'); })()"""); dp.wait_for_timeout(800)
+    kut = dp.locator('.zy-kutular > div').all_inner_texts()
+    kontrol(len(kut) >= 3 and not errs, 'Ziyaretçiler: "__proto__"/"constructor" adlı sayfa ve kaynak ekranı çökertmiyor', kut or errs)
+    e_ok = dp.evaluate("[epostaGecerli('ali@ornek.com'), epostaGecerli(' ali@ornek.com.tr '), epostaGecerli('x@y.com?bcc=a@b.com'), epostaGecerli('x@y.com&body=hi'), epostaGecerli('yazi')]")
+    kontrol(e_ok == [True, True, False, False, False], 'Başvurular: e-posta bağlantısı yalnızca düz adreste açılıyor (?bcc= / &body= eklenemiyor)', e_ok)
     dp.evaluate("window.__DB.ziyaretler = window.__DB.ziyaretler.slice(0, 6); sekmeAc('kafile')"); dp.wait_for_timeout(400)
     # ── Turu eski müşterilere duyur ──
     dp.evaluate("window.__acilan = []; window.open = function(u){ window.__acilan.push(u); return null; }; localStorage.clear(); sekmeAc('turlar')"); dp.wait_for_timeout(500)
