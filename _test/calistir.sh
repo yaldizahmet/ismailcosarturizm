@@ -42,6 +42,10 @@ echo "▶ Admin paneli"
 python3 _test/admin.py 2>&1 | grep -E "^(✓|✗|===)"
 ADMIN=${PIPESTATUS[0]}
 
+echo "▶ Finans modülü (admin-finans.html)"
+python3 _test/finans.py 2>&1 | grep -E "^(✓|✗|===)"
+FINANS=${PIPESTATUS[0]}
+
 echo "▶ Kafile uygulaması (kafile/)"
 python3 _test/kafile.py 2>&1 | grep -E "^(✓|✗|===)"
 KAFILE=${PIPESTATUS[0]}
@@ -55,4 +59,4 @@ python3 _test/sayac.py 2>&1 | grep -E "^(✓|✗|===)"
 SAYAC=${PIPESTATUS[0]}
 
 echo
-if [ -z "$SORUN" ] && [ "$FORM" = 0 ] && [ "$ADMIN" = 0 ] && [ "$KAFILE" = 0 ] && [ "$YORUM" = 0 ] && [ "$SAYAC" = 0 ]; then echo "=== SONUÇ: TEMİZ — yayına alınabilir"; exit 0; else echo "=== SONUÇ: SORUN VAR — yayına almadan önce düzelt"; exit 1; fi
+if [ -z "$SORUN" ] && [ "$FORM" = 0 ] && [ "$ADMIN" = 0 ] && [ "$FINANS" = 0 ] && [ "$KAFILE" = 0 ] && [ "$YORUM" = 0 ] && [ "$SAYAC" = 0 ]; then echo "=== SONUÇ: TEMİZ — yayına alınabilir"; exit 0; else echo "=== SONUÇ: SORUN VAR — yayına almadan önce düzelt"; exit 1; fi

@@ -173,6 +173,8 @@ body.rol-rehber .yonetici{display:none!important}
     <button class="nav-item yonetici" id="btn-rehber" onclick="sekmeAc('rehber')">🧭 Rehber Hesapları</button>
     <button class="nav-item yonetici" id="btn-sehir" onclick="sekmeAc('sehir')">🗺️ Şehir Rehberi</button>
     <button class="nav-item yonetici" id="btn-yarisma" onclick="sekmeAc('yarisma')">🧠 Bilgi Yarışması</button>
+    <div class="nav-baslik yonetici finans-menu" style="display:none">Finans</div>
+    <a class="nav-item yonetici finans-menu" id="btn-finans" href="admin-finans.html" style="display:none;text-decoration:none">💰 Finans ve Maliyet</a>
     <div class="nav-baslik yonetici">Site Yönetimi</div>
     <button class="nav-item yonetici" id="btn-basvuru" onclick="sekmeAc('basvuru')">📥 Başvurular <span id="yeniSayac" style="display:none;background:#dc3545;color:#fff;font-size:11px;font-weight:700;padding:1px 7px;border-radius:50px;margin-left:4px"></span></button>
     <button class="nav-item yonetici" id="btn-turlar" onclick="sekmeAc('turlar')">📋 Tur Listesi</button>
@@ -225,6 +227,10 @@ async function paneliAc() {
   document.getElementById('loginDiv').style.display = 'none';
   document.getElementById('appDiv').style.display = 'flex';
   sekmeAc(ROL === 'rehber' ? 'kafile' : 'ana');
+  // Finans menüsü yalnızca finans yetkisi verilmiş hesaplarda görünür (veriyi asıl koruyan veritabanı kuralıdır)
+  if (ROL === 'admin' && sb.rpc) sb.rpc('finans_yetkili_mi').then(({ data }) => {
+    document.querySelectorAll('.finans-menu').forEach(e => { e.style.display = data === true ? '' : 'none'; });
+  }, () => {});
 }
 
 // ── Hareketsizlikte otomatik çıkış: 30 dakika dokunulmazsa oturum kapanır (ortak/unutulan cihaz için).

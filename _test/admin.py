@@ -38,6 +38,7 @@ window.__DB.kullanici_rolleri = [{ user_id: 'test-uid', rol: window.__ROL || 'ad
   }
   window.supabase = { createClient: function(){ return {
     from: Q,
+    rpc: function(ad){ return Promise.resolve({ data: ad === 'finans_yetkili_mi' ? window.__FINANS === true : null, error: null }); },
     functions: { invoke: function(ad, o){ var g = o.body; window.__fn.push({ ad: ad, govde: g });
       if (g.islem === 'olustur') { var id = 'rehber-' + window.__fn.length; window.__DB.kullanici_rolleri.push({ user_id: id, rol: 'rehber', ad: g.ad, kullanici_adi: g.kullanici_adi }); return Promise.resolve({ data: { tamam: true, user_id: id }, error: null }); }
       if (g.islem === 'link') return Promise.resolve(/IYI/.test(g.url) ? { data: { lat: 21.4174, lng: 39.8295 }, error: null } : { data: null, error: { message: 'bulunamadı' } });
@@ -68,13 +69,16 @@ with sync_playwright() as p:
     pg.goto(BASE + 'admin.html', wait_until='domcontentloaded'); pg.wait_for_timeout(1000)
     kontrol(pg.is_visible('#appDiv'), 'Oturum açıkken panel açılıyor', errs)
     kontrol('Test · Yönetici' in pg.inner_text('#kullaniciBilgi'), 'Sağ üstte giriş yapan kullanıcı ve rolü görünüyor', pg.inner_text('#kullaniciBilgi'))
+    kontrol(not pg.is_visible('#btn-finans'), 'Finans menüsü finans yetkisi olmayan hesapta görünmüyor')
+    pg.evaluate("window.__FINANS = true; paneliAc()"); pg.wait_for_timeout(500)
+    kontrol(pg.is_visible('#btn-finans') and pg.get_attribute('#btn-finans', 'href') == 'admin-finans.html', 'Finans menüsü yetkili hesapta görünüyor ve finans sayfasına gidiyor')
 
     # Bütün sekmeler hatasız açılıyor
     kontrol(pg.is_visible('#sayfa-ana') and not pg.is_visible('#sayfa-basvuru') and 'Grup Yönetimi' in pg.inner_text('#sayfa-ana') and 'Site Yönetimi' in pg.inner_text('#sayfa-ana'),
             'Girişte Ana Sayfa açılıyor (Başvurular değil); Grup Yönetimi ve Site Yönetimi bölümleri var', errs)
     basliklar = pg.locator('.sidebar .nav-baslik, .sidebar .nav-item').evaluate_all("l => l.map(e => e.id || e.textContent.trim())")
-    kontrol(basliklar[:7] == ['btn-ana', 'Grup Yönetimi', 'btn-kafile', 'btn-musteri', 'btn-rehber', 'btn-sehir', 'btn-yarisma'] and basliklar[7:12] == ['Site Yönetimi', 'btn-basvuru', 'btn-turlar', 'btn-duyuru', 'btn-yorum'],
-            'Menü gruplu: Grup Yönetimi (Gruplar, Müşteriler, Rehber) ve Site Yönetimi (Başvurular, Turlar, Duyurular, Yorumlar)', basliklar)
+    kontrol(basliklar[:7] == ['btn-ana', 'Grup Yönetimi', 'btn-kafile', 'btn-musteri', 'btn-rehber', 'btn-sehir', 'btn-yarisma'] and basliklar[7:9] == ['Finans', 'btn-finans'] and basliklar[9:14] == ['Site Yönetimi', 'btn-basvuru', 'btn-turlar', 'btn-duyuru', 'btn-yorum'],
+            'Menü gruplu: Grup Yönetimi (Gruplar, Müşteriler, Rehber), Finans ve Site Yönetimi (Başvurular, Turlar, Duyurular, Yorumlar)', basliklar)
     pg.locator('#sayfa-ana button', has_text='Müşteriler').click(); pg.wait_for_timeout(300)
     kontrol(pg.is_visible('#sayfa-musteri'), 'Ana Sayfa: kutucuğa basınca ilgili sekme açılıyor')
     for sekme in ['ana', 'basvuru', 'turlar', 'ekle', 'duyuru', 'kafile', 'yorum', 'musteri', 'rehber', 'sehir']:

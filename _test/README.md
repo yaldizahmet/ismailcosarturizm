@@ -38,3 +38,7 @@ Aynı dosya ayrıca SSS sayfasındaki soru-cevap etiketinin (FAQPage) görünen 
 ## Tur paylaşım sayfaları
 
 `t/<id>.html` ve `t/<id>.jpg` dosyalarını `.github/workflows/tur-onizleme.yml` saatte bir yeniden üretir (elle düzenlemeyin). Üreten betik `_araclar/tur_onizleme.py`. `sayac.py` her sayfanın önizleme etiketlerini, doğru tura yönlendirmesini ve site haritasını kontrol eder.
+
+## Finans modülü (`finans.py`)
+
+`admin-finans.html`, `_finans/kaynak/` dosyalarından `python3 _araclar/finans_derle.py` ile üretilir (elle düzenlemeyin). Test: Umre Finans motor testi (`_finans/test/motor-test.js`), oturum yok / finans yetkisi yok (veri istenmez), ilk açılış ve sunucuya kayıt, iki şirket, işlem geçmişinin ayrı gönderilmesi, yeniden açılışta sunucudan yükleme, localStorage'a yazmama, sürüm çakışmasında üzerine yazmama, 30 dakika hareketsizlik, HTML enjeksiyonu. Admin menüsündeki "Finans ve Maliyet" bağlantısı yalnızca `finans_yetkili_mi()` doğruysa görünür (`admin.py`). Veritabanı kuralları `_supabase/sql/*_finans_modulu.sql` içinde.

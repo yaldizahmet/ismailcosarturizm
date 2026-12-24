@@ -19,7 +19,7 @@ eksik = []
 for f in sorted(glob.glob(os.path.join(KOK, '*.html'))) + [os.path.join(KOK, 'kafile', 'index.html')]:
     ad = os.path.relpath(f, KOK)
     t = open(f, encoding='utf-8').read()
-    if (ad == 'admin.html') == bool(re.search(r'<script[^>]+src="[^"]*sayac\.js"', t)): eksik.append(ad)
+    if (ad in ('admin.html', 'admin-finans.html')) == bool(re.search(r'<script[^>]+src="[^"]*sayac\.js"', t)): eksik.append(ad)
 kontrol(not eksik, 'Sayaç: tüm site sayfalarında ve misafir uygulamasında var, admin panelinde yok', eksik)
 
 # 1b) Her rehber yazısının admin "En çok bakılan sayfalar" ve haftalık mailde okunur bir adı var
