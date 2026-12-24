@@ -72,6 +72,10 @@ with sync_playwright() as p:
     kontrol(not pg.is_visible('#btn-finans'), 'Finans menüsü finans yetkisi olmayan hesapta görünmüyor')
     pg.evaluate("window.__FINANS = true; paneliAc()"); pg.wait_for_timeout(500)
     kontrol(pg.is_visible('#btn-finans') and pg.get_attribute('#btn-finans', 'href') == 'admin-finans.html', 'Finans menüsü yetkili hesapta görünüyor ve finans sayfasına gidiyor')
+    kontrol(pg.is_visible('#anaFinans'), 'Ana Sayfa: yetkili hesapta "Finans ve Maliyet" kutucuğu var (telefonda menü yerine bu kullanılıyor)')
+    pg.set_viewport_size({'width': 390, 'height': 800}); pg.wait_for_timeout(200)
+    kontrol(pg.is_visible('#anaFinans'), 'Telefon boyutunda Finans kutucuğu görünüyor')
+    pg.set_viewport_size({'width': 1300, 'height': 900}); pg.wait_for_timeout(200)
 
     # Bütün sekmeler hatasız açılıyor
     kontrol(pg.is_visible('#sayfa-ana') and not pg.is_visible('#sayfa-basvuru') and 'Grup Yönetimi' in pg.inner_text('#sayfa-ana') and 'Site Yönetimi' in pg.inner_text('#sayfa-ana'),

@@ -228,10 +228,14 @@ async function paneliAc() {
   document.getElementById('appDiv').style.display = 'flex';
   sekmeAc(ROL === 'rehber' ? 'kafile' : 'ana');
   // Finans menüsü yalnızca finans yetkisi verilmiş hesaplarda görünür (veriyi asıl koruyan veritabanı kuralıdır)
+  FINANS_YETKI = false;
   if (ROL === 'admin' && sb.rpc) sb.rpc('finans_yetkili_mi').then(({ data }) => {
-    document.querySelectorAll('.finans-menu').forEach(e => { e.style.display = data === true ? '' : 'none'; });
+    FINANS_YETKI = data === true;
+    document.querySelectorAll('.finans-menu').forEach(e => { e.style.display = FINANS_YETKI ? '' : 'none'; });
   }, () => {});
 }
+let FINANS_YETKI = false;
+function finansAc() { location.href = 'admin-finans.html'; }
 
 // ── Hareketsizlikte otomatik çıkış: 30 dakika dokunulmazsa oturum kapanır (ortak/unutulan cihaz için).
 // Son hareket zamanı localStorage'da tutulur; böylece sayfa kapalıyken geçen süre de sayılır ve sekmeler ortak çalışır.
@@ -362,6 +366,8 @@ async function renderAna() {
   el.innerHTML = `<div class="header"><h2>Hoş geldiniz</h2></div>
     <div class="card ana-kart"><h3>🧳 Grup Yönetimi <span style="font-size:12px;font-weight:400;color:#888">– misafir uygulaması</span></h3><div class="ana-btnler">
       ${b('kafile', '🧳 Gruplar', '<span id="anaGrup">…</span>')}${b('musteri', '🧑‍🤝‍🧑 Müşteriler', 'Katılımcılar, doğum günleri')}${b('rehber', '🧭 Rehber Hesapları', 'Rehber girişleri ve grupları')}${b('sehir', '🗺️ Şehir Rehberi', 'Kültür turları: gezilecek yerler, yeme-içme')}${b('yarisma', '🧠 Bilgi Yarışması', 'Uygulamadaki sorular ve grup sıralaması')}</div></div>
+    <div class="card ana-kart finans-menu" style="display:${FINANS_YETKI ? '' : 'none'}"><h3>💰 Finans</h3><div class="ana-btnler">
+      <button type="button" id="anaFinans" onclick="finansAc()"><span><i class="ana-ikon">💰</i> Finans ve Maliyet</span><small>Maliyet, teklif, tahsilat, raporlar</small></button></div></div>
     <div class="card ana-kart"><h3>🌐 Site Yönetimi</h3><div class="ana-btnler">
       ${b('basvuru', '📥 Başvurular', '<span id="anaBasvuru">…</span>')}${b('turlar', '📋 Turlar', 'Yeni tur ekle, düzenle, kopyala')}${b('duyuru', '📢 Duyurular', 'Sitedeki duyuru bandı')}${b('yorum', '💬 Yorumlar', 'Misafir mesajları')}${b('ziyaret', '📊 Ziyaretçiler', '<span id="anaZiyaret">Hangi sayfaya kaç kişi</span>')}</div></div>
     <div id="anaDogum"></div>
