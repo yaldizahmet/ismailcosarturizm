@@ -8,6 +8,7 @@
    ========================================================= */
 (function () {
   const SB = supabase.createClient('https://wpkjxwbvewwgdclbsdya.supabase.co', 'sb_publishable_bEXKjIeKKN4JrMkOPy3LQg_ZuSlEQNK');
+  window.__ufSB = SB;   // 09-baglanti.js (grup/müşteri bağlantısı) de aynı oturumu kullanır
   let sonGiden = null, ilkVeri = null, surum = 0, bekleyen = null, calisiyor = false, durdu = false, tekrarT = null;
   const gonderilen = new Set();
 

@@ -15,15 +15,18 @@ SAHTE = r'''
   function sakla(){ localStorage.setItem('__sunucu', JSON.stringify(S)); }
   function Q(t){
     var q = { _r: null,
+      _f: [],
       select: function(){ S.cagri.push('select:' + t); sakla(); return q; },
       order: function(){ return q; },
+      eq: function(c, v){ q._f.push(function(r){ return r[c] === v; }); return q; },
+      in: function(c, a){ q._f.push(function(r){ return a.indexOf(r[c]) >= 0; }); return q; },
       range: function(a, b){ q._r = [a, b]; return q; },
       maybeSingle: function(){ q._tek = true; return q; },
       then: function(ok, hata){
         var d;
         if (t === 'finans_belge') d = S.belge ? { veri: JSON.parse(JSON.stringify(S.belge.veri)), surum: S.belge.surum } : null;
         else if (t === 'finans_islem_gecmisi') d = S.gecmis.slice(q._r[0], q._r[1] + 1).map(function(k){ return { kayit: k }; });
-        else d = [];
+        else d = ((window.__ADMIN || {})[t] || []).filter(function(r){ return q._f.every(function(f){ return f(r); }); });
         return Promise.resolve({ data: d, error: null }).then(ok, hata);
       } };
     return q;
@@ -135,7 +138,52 @@ with sync_playwright() as p:
             '30 dakikadan uzun hareketsizlikten sonra açılınca oturum kapanıyor, veri istenmiyor', s['cagri'])
     ctx.close()
 
-    # 7) HTML enjeksiyonu: firma adında betik çalışmıyor
+    # 7) Admin panelindeki gruptan aktarma ve eşitleme (admin kayıtlarına yazılmaz)
+    ADMIN = {
+      'kafileler': [{'id': 'k1', 'kod': 'OCAK-TEST1', 'ad': 'Ocak <b>Deneme</b> Grubu', 'baslangic': '2027-01-03', 'bitis': '2027-01-17', 'tur_turu': 'umre', 'aktif': True,
+                     'oteller': [{'ad': 'Kule Otel', 'sehir': 'Mekke', 'giris': '2027-01-03', 'cikis': '2027-01-13'}, {'ad': 'Taiba Otel', 'sehir': 'Medine', 'giris': '2027-01-13', 'cikis': '2027-01-16'}]}],
+      'kafile_katilimcilar': [
+        {'id': 11, 'kafile_id': 'k1', 'musteri_id': 'm1', 'odalar': {'Mekke': {'no': '610', 'tip': '3 kişilik'}}, 'veli_id': None},
+        {'id': 12, 'kafile_id': 'k1', 'musteri_id': 'm2', 'odalar': {'Mekke': '610'}, 'veli_id': 11},
+        {'id': 13, 'kafile_id': 'k1', 'musteri_id': 'm3', 'odalar': None, 'veli_id': None}],
+      'musteriler': [{'id': 'm1', 'ad': 'Deneme Baba', 'telefon': '5550000001', 'dogum_tarihi': '1970-05-01'},
+                     {'id': 'm2', 'ad': 'Deneme Çocuk', 'telefon': '', 'dogum_tarihi': '2020-02-01'},
+                     {'id': 'm3', 'ad': 'Deneme Teyze', 'telefon': '5550000003', 'dogum_tarihi': None}]}
+    ctx, pg = sayfa('window.__YETKI = true; window.__ADMIN = ' + json.dumps(ADMIN) + ';', {'belge': None, 'gecmis': [], 'cagri': []})
+    pg.goto(BASE + 'admin-finans.html'); pg.wait_for_timeout(800)
+    pg.locator('#modalRoot button', has_text='Boş veriyle başla').click(); pg.wait_for_timeout(300)
+    pg.evaluate("go('orgs')"); pg.wait_for_timeout(200)
+    pg.locator('[data-act="kafileAktar"]').click(); pg.wait_for_timeout(500)
+    kontrol('Ocak <b>Deneme</b> Grubu' in pg.inner_text('#modalRoot') and 'Bağlı değil' in pg.inner_text('#modalRoot'), 'Organizasyonlar: "Gruptan aktar" admin panelindeki grupları listeliyor (HTML yazı olarak)', pg.inner_text('#modalRoot')[:200])
+    pg.locator('[data-act="kafileSec"]').click(); pg.wait_for_timeout(500)
+    kontrol('3 katılımcı aktarılacak' in pg.inner_text('#modalRoot'), 'Aktarmadan önce şirket/kategori soruluyor, kaç kişinin geleceği yazıyor', pg.inner_text('#modalRoot')[-200:])
+    pg.select_option('#modalRoot [data-k="company"]', 'Begül Turizm')
+    pg.locator('#modalRoot .ovl:last-child button', has_text='Kaydet').click(); pg.wait_for_timeout(900)
+    o = pg.evaluate("DB.orgs.find(o => o.kafileRef === 'k1')")
+    px = pg.evaluate("DB.passengers.filter(p => p.orgId === DB.orgs.find(o => o.kafileRef === 'k1').id).map(p => [p.name, p.phone, p.age, p.room, p.roomNo, p.group, p.katilimRef, p.musteriRef, p.no])")
+    kontrol(o and o['code'] == 'OCAK-TEST1' and o['company'] == 'Begül Turizm' and o['dep'] == '2027-01-03' and o['mkHotel'] == 'Kule Otel' and o['mkN'] == 10 and o['mdN'] == 3 and o['paidPax'] == 3,
+            'Gruptan organizasyon: kod, şirket, tarihler, oteller ve gece sayıları geliyor', o)
+    kontrol(len(px) == 3 and px[0][:7] == ['Deneme Baba', '5550000001', 'adult', 'Üç kişilik', '610', 'Deneme Baba', 11] and px[1][2] == 'child' and px[1][5] == 'Deneme Baba' and px[1][7] == 'm2' and all(x[8] for x in px),
+            'Yolcular: ad, telefon, yaş grubu (doğum tarihinden), oda, aile (veli) ve müşteri bağlantısı; yolcu numarası veriliyor', px)
+    kontrol(pg.evaluate("DB.costs.filter(c => c.orgId === DB.orgs.find(o => o.kafileRef === 'k1').id).length") > 0, 'Hazır maliyet kalemleri oluşturuluyor')
+    kontrol(not any(c.startswith('rpc:') and 'kafile' in c for c in sunucu(pg)['cagri']) and pg.evaluate('ST.view') == 'org', 'Aktarımdan sonra organizasyon detayı açılıyor; admin kayıtlarına yazma yok')
+    # Eşitle: fiyat girilmiş yolcu korunur, yeni katılımcı eklenir, ayrılan bildirilir
+    pg.evaluate("""(() => { const p = DB.passengers.find(p => p.katilimRef === 11); p.price = 2500; save();
+      window.__ADMIN.musteriler[0].telefon = '5559999999';
+      window.__ADMIN.kafile_katilimcilar = window.__ADMIN.kafile_katilimcilar.filter(k => k.id !== 13);
+      window.__ADMIN.kafile_katilimcilar.push({id: 14, kafile_id: 'k1', musteri_id: 'm4', odalar: {}, veli_id: null});
+      window.__ADMIN.musteriler.push({id: 'm4', ad: 'Yeni Katılımcı', telefon: '', dogum_tarihi: null}); go('orgs'); })()"""); pg.wait_for_timeout(500)
+    pg.locator('[data-act="kafileAktar"]').click(); pg.wait_for_timeout(500)
+    kontrol('Bağlı: OCAK-TEST1' in pg.inner_text('#modalRoot'), 'Bağlı grup listede "Bağlı" ve "Eşitle" olarak görünüyor')
+    pg.locator('[data-act="kafileSec"]').click(); pg.wait_for_timeout(900)
+    px = pg.evaluate("DB.passengers.filter(p => p.orgId === DB.orgs.find(o => o.kafileRef === 'k1').id).map(p => [p.name, p.phone, p.price])")
+    kontrol(len(px) == 4 and px[0] == ['Deneme Baba', '5559999999', 2500] and px[3][0] == 'Yeni Katılımcı' and pg.evaluate("DB.orgs.filter(o => o.kafileRef === 'k1').length") == 1,
+            'Eşitle: yeni katılımcı ekleniyor, telefon güncelleniyor, satış fiyatı korunuyor, ikinci organizasyon açılmıyor', px)
+    kontrol('Deneme Teyze' in pg.inner_text('#modalRoot') and 'Gruptan ayrılan' in pg.inner_text('#modalRoot'), 'Gruptan ayrılan yolcu silinmiyor, listelenip bildiriliyor', pg.inner_text('#modalRoot')[:200])
+    kontrol(not pg.errs, 'Aktarma/eşitlemede sayfa hatası yok', pg.errs)
+    ctx.close()
+
+    # 8) HTML enjeksiyonu: firma adında betik çalışmıyor
     ctx, pg = sayfa('window.__YETKI = true; window.__xss = 0;', {'belge': None, 'gecmis': [], 'cagri': []})
     pg.goto(BASE + 'admin-finans.html'); pg.wait_for_timeout(800)
     pg.locator('#modalRoot button', has_text='Boş veriyle başla').click(); pg.wait_for_timeout(400)

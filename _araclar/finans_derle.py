@@ -11,7 +11,7 @@ from pathlib import Path
 KOK = Path(__file__).resolve().parent.parent
 K = KOK / '_finans' / 'kaynak'
 KATMANLAR = ['01-motor-cekirdek', '02-teklif-motoru', '03-veri-erisim', '04-yetki',
-             '05-excel', '06-raporlama', '07-arayuz', '08-supabase']
+             '05-excel', '06-raporlama', '07-arayuz', '08-supabase', '09-baglanti']
 
 
 def degistir(metin, eski, yeni, ad):
