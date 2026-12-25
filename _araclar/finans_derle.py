@@ -1,7 +1,7 @@
 """Finans modülünü derler.
-  canlı: _finans/kaynak-v14/* → admin-finans.html       (yayındaki sürüm)
-  test : _finans/kaynak/*     → admin-finans-test.html  (geliştirilen sürüm; belge 2 = canlının kopyası)
-Yeni sürüm onaylanınca kaynak → kaynak-v14 yerine geçer (KAYNAKLAR sözlüğü güncellenir).
+  canlı: _finans/kaynak/* → admin-finans.html       (V1.5, 25.12.2026'da canlıya alındı; belge 1)
+  test : _finans/kaynak/* → admin-finans-test.html  (aynı kaynak; belge 2 = canlının kopyası, yeni değişiklikler önce burada denenir)
+Geri dönüş: 'canli' satırında kaynak klasörünü _finans/kaynak-v14 yapıp derleyin (V1.4 dondurulmuş hâli).
 
 Umre Finans V1.4 kaynakları (00–07) değiştirilmeden birleştirilir; yalnızca:
   - <head>'e noindex ve supabase-js eklenir,
@@ -13,7 +13,7 @@ from pathlib import Path
 
 KOK = Path(__file__).resolve().parent.parent
 HEDEFLER = {
-    'canli': (KOK / '_finans' / 'kaynak-v14', 'admin-finans.html', 1, 'Finans ve Maliyet Yönetimi – İsmail Coşar Turizm'),
+    'canli': (KOK / '_finans' / 'kaynak', 'admin-finans.html', 1, 'Finans ve Maliyet Yönetimi – İsmail Coşar Turizm'),
     'test': (KOK / '_finans' / 'kaynak', 'admin-finans-test.html', 2, 'TEST · Finans V1.5 – İsmail Coşar Turizm'),
 }
 
