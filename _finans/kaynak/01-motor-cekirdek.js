@@ -172,7 +172,12 @@ function orgPL(o){
  pays.forEach(p=>{const c=p.costId&&byId('costs',p.costId);if(c&&c.cur===p.cur&&p.cur!=='USD'&&!(c.calc==='komisyon'&&c.pctMode)){fx+=toUSD(p.amount,num(c.rate)||rate(c.cur))-num(p.usd)}});
  const missing=costs.filter(x=>x.k.est>0&&!(x.k.act>0)).length;
  const u=cnt.use;const provisional=missing>0||(act<=0&&(net>0||est>0));
+ // V1.5: tahmini/gerçekleşen farkı yalnız gerçekleşen maliyeti girilmiş satırlarda hesaplanır (girilmeyen satır "tasarruf" sayılmaz)
+ const done=costs.filter(x=>x.k.act>0),estDone=sum(done,x=>x.k.estUSD),actDone=sum(done,x=>x.k.actUSD);
+ const estProfit=net-est;
  return{pax,net,act,est,profit,margin:div(profit,net)*100,coll,paid,receivable,vendorRem,cash:coll-paid,diff:act-est,fx,cnt,
+  doneCount:done.length,diffDone:actDone-estDone,estDone,actDone,estProfit,estMargin:div(estProfit,net)*100,
+  estPerPaid:div(est,u.paid),estPerPax:div(est,u.total),
   totalPax:u.total,perPax:div(act,u.total),perPaid:div(act,u.paid),profitPerPaid:div(profit,u.paid),missing,
   regPaid:cnt.act.paid,regFree:cnt.act.free,regStaff:cnt.act.staff,costs,provisional};
 }

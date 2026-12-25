@@ -1,4 +1,7 @@
-"""Finans modülünü derler: _finans/kaynak/* → admin-finans.html
+"""Finans modülünü derler.
+  canlı: _finans/kaynak-v14/* → admin-finans.html       (yayındaki sürüm)
+  test : _finans/kaynak/*     → admin-finans-test.html  (geliştirilen sürüm; belge 2 = canlının kopyası)
+Yeni sürüm onaylanınca kaynak → kaynak-v14 yerine geçer (KAYNAKLAR sözlüğü güncellenir).
 
 Umre Finans V1.4 kaynakları (00–07) değiştirilmeden birleştirilir; yalnızca:
   - <head>'e noindex ve supabase-js eklenir,
@@ -9,9 +12,10 @@ Kullanım: python3 _araclar/finans_derle.py
 from pathlib import Path
 
 KOK = Path(__file__).resolve().parent.parent
-K = KOK / '_finans' / 'kaynak'
-KATMANLAR = ['01-motor-cekirdek', '02-teklif-motoru', '03-veri-erisim', '04-yetki',
-             '05-excel', '06-raporlama', '07-arayuz', '08-supabase', '09-baglanti']
+HEDEFLER = {
+    'canli': (KOK / '_finans' / 'kaynak-v14', 'admin-finans.html', 1, 'Finans ve Maliyet Yönetimi – İsmail Coşar Turizm'),
+    'test': (KOK / '_finans' / 'kaynak', 'admin-finans-test.html', 2, 'TEST · Finans V1.5 – İsmail Coşar Turizm'),
+}
 
 
 def degistir(metin, eski, yeni, ad):
@@ -20,13 +24,16 @@ def degistir(metin, eski, yeni, ad):
     return metin.replace(eski, yeni)
 
 
-def main():
+def derle(hedef):
+    K, dosya, belge, baslik = HEDEFLER[hedef]
+    KATMANLAR = sorted(p.stem for p in K.glob('[0-9][0-9]-*.js'))
     sayfa = (K / '00-sayfa.html').read_text(encoding='utf-8')
     sayfa = degistir(sayfa, '<meta charset="utf-8">',
                      '<meta charset="utf-8">\n<meta name="robots" content="noindex, nofollow">\n'
-                     '<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>', '00')
+                     '<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>\n'
+                     f'<script>window.__ufBelge = {belge};</script>', '00')
     sayfa = degistir(sayfa, '<title>Umre Finans V1.4 – İsmail Coşar Turizm</title>',
-                     '<title>Finans ve Maliyet Yönetimi – İsmail Coşar Turizm</title>', '00')
+                     f'<title>{baslik}</title>', '00')
     parcalar = [sayfa.rstrip('\n')]
     for ad in KATMANLAR:
         js = (K / f'{ad}.js').read_text(encoding='utf-8')
@@ -39,9 +46,10 @@ def main():
         parcalar.append(f'<script id="uf-{ad[3:]}">\n{js.rstrip()}\n</script>')
     parcalar.append('</body>\n</html>\n')
     cikti = '\n'.join(parcalar)
-    (KOK / 'admin-finans.html').write_text(cikti, encoding='utf-8')
-    print(f'admin-finans.html yazıldı ({len(cikti.encode()) // 1024} KB)')
+    (KOK / dosya).write_text(cikti, encoding='utf-8')
+    print(f'{dosya} yazıldı ({len(cikti.encode()) // 1024} KB, {len(KATMANLAR)} katman)')
 
 
 if __name__ == '__main__':
-    main()
+    for h in HEDEFLER:
+        derle(h)

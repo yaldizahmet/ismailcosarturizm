@@ -9,6 +9,7 @@
 (function () {
   const SB = supabase.createClient('https://wpkjxwbvewwgdclbsdya.supabase.co', 'sb_publishable_bEXKjIeKKN4JrMkOPy3LQg_ZuSlEQNK');
   window.__ufSB = SB;   // 09-baglanti.js (grup/müşteri bağlantısı) de aynı oturumu kullanır
+  const BELGE = window.__ufBelge || 1;   // 1 = canlı, 2 = test ortamı
   let sonGiden = null, ilkVeri = null, surum = 0, bekleyen = null, calisiyor = false, durdu = false, tekrarT = null;
   const gonderilen = new Set();
 
@@ -49,7 +50,7 @@
     if (metin === sonGiden && !yeni.length) { calisiyor = false; if (bekleyen) gonder(); return; }
     rozet('Kaydediliyor…');
     try {
-      const { data, error } = await SB.rpc('finans_kaydet', { p_veri: kopya, p_surum: surum, p_gecmis: yeni });
+      const { data, error } = await SB.rpc('finans_kaydet', { p_veri: kopya, p_surum: surum, p_gecmis: yeni, p_belge: BELGE });
       if (error) throw error;
       surum = data;
       sonGiden = metin;
@@ -96,11 +97,11 @@
     if (yHata) return engel('Bağlantı hatası', yHata.message);
     if (!yetki) return engel('Yetki yok', 'Bu hesabın finans modülüne erişim yetkisi yok.', true);
 
-    const { data: belge, error } = await SB.from('finans_belge').select('veri,surum').maybeSingle();
+    const { data: belge, error } = await SB.from('finans_belge').select('veri,surum').eq('id', BELGE).maybeSingle();
     if (error) return engel('Veriler alınamadı', error.message);
     const gecmis = [];
     for (let i = 0; ; i += 1000) {
-      const { data, error: gHata } = await SB.from('finans_islem_gecmisi').select('kayit').order('id').range(i, i + 999);
+      const { data, error: gHata } = await SB.from('finans_islem_gecmisi').select('kayit').eq('belge', BELGE).order('id').range(i, i + 999);
       if (gHata) return engel('İşlem geçmişi alınamadı', gHata.message);
       data.forEach(r => { gecmis.push(r.kayit); if (r.kayit && r.kayit.id) gonderilen.add(r.kayit.id); });
       if (data.length < 1000) break;
@@ -122,7 +123,29 @@
     const yan = document.getElementById('side');
     if (yan) yan.prepend(geri);
     rozet(belge ? 'Veriler yüklendi' : 'Henüz kayıt yok', 'ok');
+    if (BELGE === 2) testSeridi();
     hareketsizlikBaslat();
+  }
+
+  // Test ortamı: kırmızı şerit + canlı verilerden yeniden kopyalama
+  function testSeridi() {
+    const s = document.createElement('div');
+    s.id = 'ufTest';
+    s.style.cssText = 'position:sticky;top:0;z-index:80;background:#b3261e;color:#fff;padding:8px 14px;font-size:13px;display:flex;gap:12px;align-items:center;flex-wrap:wrap';
+    const t = document.createElement('span');
+    t.innerHTML = '<b>TEST ORTAMI (V1.5)</b> – Burada yapılan değişiklikler canlı finans verisini etkilemez.';
+    const b = document.createElement('button');
+    b.className = 'btn sm'; b.id = 'ufTestKopya'; b.textContent = 'Canlı verilerden yeniden kopyala';
+    b.onclick = () => openModal('Test verisini yenile', '<p>Test ortamındaki bütün değişiklikler silinir, canlı finans verisinin güncel hâli kopyalanır. Canlı veri değişmez.</p>',
+      [{ t: 'Kopyala', cls: 'red', fn: async () => {
+        if (bekleyen || calisiyor) { toast('Kayıt sürüyor, birkaç saniye sonra tekrar deneyin.', true); return; }
+        const { error } = await SB.rpc('finans_test_kopyala');
+        if (error) { toast('Kopyalanamadı: ' + error.message, true); return; }
+        durdu = true; location.reload();
+      } }]);
+    s.append(t, b);
+    const ana = document.querySelector('main') || document.body;
+    ana.prepend(s);
   }
 
   // Admin paneliyle aynı kural: 30 dakika dokunulmazsa oturum kapanır (son hareket iki sayfada ortak tutulur).

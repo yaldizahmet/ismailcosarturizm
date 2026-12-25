@@ -203,29 +203,32 @@ V.orgs_after=()=>{$('#stF').onchange=e=>{ST.org=e.target.value;render()};$('#qF'
 V.org=()=>{
  const o=byId('orgs',ST.orgId);if(!o)return'<div class="alert w">Organizasyon bulunamadı.</div>';
  const pl=orgPL(o);
- const cats={};pl.costs.forEach(({c,k})=>{const x=cats[c.cat]||(cats[c.cat]={est:0,act:0,paid:0,rem:0});x.est+=k.estUSD;x.act+=k.actUSD;x.paid+=k.paidUSD;x.rem+=k.remUSD});
+ const cats={};pl.costs.forEach(({c,k})=>{const x=cats[c.cat]||(cats[c.cat]={est:0,act:0,paid:0,rem:0,dEst:0,dAct:0,n:0});x.est+=k.estUSD;x.act+=k.actUSD;x.paid+=k.paidUSD;x.rem+=k.remUSD;if(k.act>0){x.dEst+=k.estUSD;x.dAct+=k.actUSD;x.n++}});
  return`<div class="card"><div class="row sp"><div><h3 style="margin:0">${esc(o.code)} – ${esc(o.name)} ${demoTag(o)}</h3><div class="hint">${esc(o.company||'')} · ${esc(o.category)} · ${fdate(o.dep)} – ${fdate(o.ret)} · ${esc(o.airline||'')} · Mekke: ${esc(o.mkHotel||'—')} (${o.mkN||0} gece) · Medine: ${esc(o.mdHotel||'—')} (${o.mdN||0} gece)</div></div>
   <div class="row">${statusBadge(o.status)}<button class="btn ghost sm" data-act="orgEdit" data-id="${o.id}">Düzenle</button><button class="btn sm" data-act="paxNew">+ Yolcu</button><button class="btn sm red" data-act="paxImport">Excel'den Yolcu Aktar</button><button class="btn sm ghost" data-act="finXls" data-id="${o.id}">Finans dosyası (Excel, 20 sayfa)</button><button class="btn sm" data-act="collNew">+ Tahsilat</button><button class="btn sm" data-act="goCosts" data-id="${o.id}">Maliyetler</button><button class="btn sm" data-act="payNew">+ Firma ödemesi</button>${o.status==='Kapatıldı'?`<span class="badge">Kapatıldı ${fdate(o.closed)}</span><button class="btn ghost sm" data-act="orgReopen" data-id="${o.id}">Yeniden aç</button>`:`<button class="btn red sm" data-act="orgClose" data-id="${o.id}">Organizasyonu kapat</button>`}</div></div></div>
  ${closedSection(o,pl)}${pl.provisional?`<div class="alert w"><b>Geçici sonuç:</b> ${pl.missing?pl.missing+' maliyet kaleminde tahmini tutar var ancak gerçekleşen maliyet girilmemiş':'Gerçekleşen maliyet henüz girilmemiş'}. Kâr-zarar kesin değildir. <a class="btn lnk" data-act="goCosts" data-id="${o.id}">Maliyetlere git</a></div>`:''}
  ${countsCard(o,pl)}
  <div class="kpis">
   ${kpi('Toplam net satış',usd(pl.net),`${pl.regPaid} aktif ücretli yolcu`)}
-  ${kpi('Gerçekleşen maliyet',usd(pl.act),`Tahmini: ${usd(pl.est)}`,'',true)}
-  ${!Auth.can('kar_zarar')?'':kpi(pl.provisional?'Geçici kâr / zarar':'Organizasyon kâr / zarar',usd(pl.profit),pl.provisional?'Kesin değil – eksik maliyet var':`Tahmini maliyetle: ${usd(pl.net-pl.est)}`,cls(pl.profit))}
-  ${kpi('Kâr marjı',pct(pl.margin),'Kâr / net satış',cls(pl.profit))}
-  ${kpi('Kişi başı maliyet',usd(pl.perPax),`${pl.totalPax} yolcu (ücretsiz dahil)`)}
-  ${kpi('Ücretli yolcu başı maliyet',usd(pl.perPaid),`${o.paidPax||0} ücretli yolcu`)}
-  ${kpi('Ücretli yolcu başı kâr',usd(pl.profitPerPaid),'',cls(pl.profitPerPaid))}
+  ${kpi('Tahmini toplam maliyet',usd(pl.est),`${pl.cnt.src}`)}
+  ${kpi('Gerçekleşen toplam maliyet',pl.act>0?usd(pl.act):'Henüz gerçekleşmedi',pl.missing?`${pl.missing} kalem henüz gerçekleşmedi`:'','',true)}
+  ${!Auth.can('kar_zarar')?'':kpi('Tahmini kâr / zarar',usd(pl.estProfit),'Net satış − tahmini maliyet',cls(pl.estProfit))}
+  ${!Auth.can('kar_zarar')?'':kpi('Gerçekleşen kâr / zarar',pl.act>0?usd(pl.profit):'Henüz gerçekleşmedi',pl.provisional?'Kesinleşmedi – eksik gerçekleşen maliyet var':'Kesin',pl.act>0?cls(pl.profit):'')}
+  ${kpi('Tahmini kâr marjı',pct(pl.estMargin),'Tahmini kâr / net satış',cls(pl.estProfit))}
+  ${kpi('Gerçekleşen kâr marjı',pl.act>0?pct(pl.margin):'—',pl.provisional?'Kesinleşmedi':'Kâr / net satış',pl.act>0?cls(pl.profit):'')}
+  ${kpi('Kişi başı maliyet',pl.act>0?usd(pl.perPax):usd(pl.estPerPax),`${pl.totalPax} ${pl.cnt.has?'kayıtlı':'planlanan'} yolcu (ücretsiz dahil)${pl.act>0?'':' · tahmini'}`)}
+  ${kpi('Ücretli yolcu başı maliyet',pl.act>0?usd(pl.perPaid):usd(pl.estPerPaid),`${pl.cnt.use.paid} ${pl.cnt.has?'kayıtlı':'planlanan'} ücretli yolcu${pl.act>0?'':' · tahmini'}`)}
+  ${kpi('Ücretli yolcu başı kâr',pl.act>0?usd(pl.profitPerPaid):usd(div(pl.estProfit,pl.cnt.use.paid)),pl.act>0?(pl.provisional?'Kesinleşmedi':''):'Tahmini',cls(pl.act>0?pl.profitPerPaid:pl.estProfit))}
   ${kpi('Toplam tahsilat',usd(pl.coll))}
   ${kpi('Kalan alacak',usd(pl.receivable),pl.receivable<0?'Fazla tahsilat var':'',pl.receivable>0.01?'neg':'',true)}
-  ${kpi('Toplam ödeme',usd(pl.paid))}
+  ${kpi('Firma ödemeleri',usd(pl.paid),'Maliyeti artırmaz; borç ve nakdi etkiler')}
   ${kpi('Kalan firma borcu',usd(pl.vendorRem),'','',true)}
   ${kpi('Nakit akışı',usd(pl.cash),'Tahsilat − ödeme',cls(pl.cash))}
-  ${kpi('Tahmini / gerçekleşen farkı',usd(pl.diff),pl.diff>0?'Maliyet aşımı':'Tasarruf',pl.diff>0.004?'neg':'pos')}
+  ${kpi('Tahmini / gerçekleşen farkı',pl.doneCount?usd(pl.diffDone):'Henüz gerçekleşmedi',pl.doneCount?`${pl.doneCount} gerçekleşen kalemde ${pl.diffDone>0.004?'maliyet aşımı':'tasarruf'}${pl.missing?` · ${pl.missing} kalem bekliyor`:''}`:'Gerçekleşen maliyet girilmemiş',pl.doneCount?(pl.diffDone>0.004?'neg':'pos'):'')}
   ${kpi('Döviz kur farkı',usd(pl.fx),'İşlem kuru − kayıt kuru',cls(pl.fx))}
  </div>
- <div class="card"><h3>Maliyet kategorileri (USD)</h3>${tbl([{h:'Kategori',f:x=>x[0]+' – '+CAT_NAME[x[0]]},{h:'Tahmini',n:1,f:x=>usd(x[1].est)},{h:'Gerçekleşen',n:1,f:x=>usd(x[1].act)},{h:'Fark',n:1,f:x=>`<span class="${x[1].act-x[1].est>0.004?'neg':''}">${usd(x[1].act-x[1].est)}</span>`},{h:'Ödenen',n:1,f:x=>usd(x[1].paid)},{h:'Kalan borç',n:1,f:x=>usd(x[1].rem)}],
-  Object.entries(cats).filter(x=>x[1].est||x[1].act).sort(),['Toplam',usd(pl.est),usd(pl.act),usd(pl.diff),usd(sum(Object.values(cats),x=>x.paid)),usd(sum(Object.values(cats),x=>x.rem))])}</div>
+ <div class="card"><h3>Maliyet kategorileri (USD)</h3>${tbl([{h:'Kategori',f:x=>x[0]+' – '+CAT_NAME[x[0]]},{h:'Tahmini',n:1,f:x=>usd(x[1].est)},{h:'Gerçekleşen',n:1,f:x=>usd(x[1].act)},{h:'Fark (gerçekleşenlerde)',n:1,f:x=>x[1].n?`<span class="${x[1].dAct-x[1].dEst>0.004?'neg':''}">${usd(x[1].dAct-x[1].dEst)}</span>`:'<span class="hint">Henüz gerçekleşmedi</span>'},{h:'Ödenen',n:1,f:x=>usd(x[1].paid)},{h:'Kalan borç',n:1,f:x=>usd(x[1].rem)}],
+  Object.entries(cats).filter(x=>x[1].est||x[1].act).sort(),['Toplam',usd(pl.est),pl.act>0?usd(pl.act):'Henüz gerçekleşmedi',pl.doneCount?usd(pl.diffDone):'—',usd(sum(Object.values(cats),x=>x.paid)),usd(sum(Object.values(cats),x=>x.rem))])}</div>
  ${hotelStaysCard(o,pl)}${analysisCard(o,pl)}<div class="card"><h3>Yolcular</h3>${paxTable(pl.pax)}</div>${auditCard(o)}`;
 };
 ACT.goCosts=id=>go('costs',{orgId:id});
@@ -451,7 +454,7 @@ function costRowOut(c){
 }
 function costSummary(){
  const o=byId('orgs',ST.orgId);if(!o||!$('#costSum'))return;const pl=orgPL(o);
- $('#costSum').innerHTML=kpi('Tahmini maliyet',usd(pl.est))+kpi('Gerçekleşen maliyet',usd(pl.act),'','',true)+kpi('Fark',usd(pl.diff),pl.diff>0?'Aşım':'Tasarruf',pl.diff>0.004?'neg':'pos')+kpi('Ödenen',usd(sum(pl.costs,x=>x.k.paidUSD)))+kpi('Kalan firma borcu',usd(sum(pl.costs,x=>x.k.remUSD)))+kpi('Ücretli yolcu başı maliyet',usd(pl.perPaid),`Tahmini: ${usd(div(pl.est,num(o.paidPax)))}`);
+ $('#costSum').innerHTML=kpi('Tahmini maliyet',usd(pl.est))+kpi('Gerçekleşen maliyet',pl.act>0?usd(pl.act):'Henüz gerçekleşmedi','','',true)+kpi('Fark (gerçekleşenlerde)',pl.doneCount?usd(pl.diffDone):'Henüz gerçekleşmedi',pl.doneCount?(pl.diffDone>0.004?'Aşım':'Tasarruf')+(pl.missing?` · ${pl.missing} kalem bekliyor`:''):'',pl.doneCount?(pl.diffDone>0.004?'neg':'pos'):'')+kpi('Ödenen',usd(sum(pl.costs,x=>x.k.paidUSD)))+kpi('Kalan firma borcu',usd(sum(pl.costs,x=>x.k.remUSD)))+kpi('Ücretli yolcu başı maliyet',usd(pl.perPaid),`Tahmini: ${usd(div(pl.est,num(o.paidPax)))}`);
  COST_TPL.forEach(([cat])=>{const el=$(`[data-catsum="${cat}"]`);if(el){const xs=pl.costs.filter(x=>x.c.cat===cat);el.textContent=`· Tahmini ${usd(sum(xs,x=>x.k.estUSD))} · Gerçek ${usd(sum(xs,x=>x.k.actUSD))}`}});
 }
 V.costs_after=()=>{

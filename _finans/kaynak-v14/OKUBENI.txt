@@ -1,0 +1,4 @@
+UMRE-FINANS-V1.4.html bu dosyaların sırayla birleştirilmesiyle oluşur:
+00-sayfa.html (HTML + CSS) ve ardından her biri ayrı <script id="uf-..."> bloğu olan
+01-motor-cekirdek, 02-teklif-motoru, 03-veri-erisim, 04-yetki, 05-excel, 06-raporlama, 07-arayuz.
+Hesaplama motoru testi: node ../test/motor-test.js .   (Node.js 18+)

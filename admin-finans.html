@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="robots" content="noindex, nofollow">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>window.__ufBelge = 1;</script>
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Finans ve Maliyet Yönetimi – İsmail Coşar Turizm</title>
 <style>
@@ -2589,6 +2590,7 @@ window.__ufInit = init;
 (function () {
   const SB = supabase.createClient('https://wpkjxwbvewwgdclbsdya.supabase.co', 'sb_publishable_bEXKjIeKKN4JrMkOPy3LQg_ZuSlEQNK');
   window.__ufSB = SB;   // 09-baglanti.js (grup/müşteri bağlantısı) de aynı oturumu kullanır
+  const BELGE = window.__ufBelge || 1;   // 1 = canlı, 2 = test ortamı
   let sonGiden = null, ilkVeri = null, surum = 0, bekleyen = null, calisiyor = false, durdu = false, tekrarT = null;
   const gonderilen = new Set();
 
@@ -2629,7 +2631,7 @@ window.__ufInit = init;
     if (metin === sonGiden && !yeni.length) { calisiyor = false; if (bekleyen) gonder(); return; }
     rozet('Kaydediliyor…');
     try {
-      const { data, error } = await SB.rpc('finans_kaydet', { p_veri: kopya, p_surum: surum, p_gecmis: yeni });
+      const { data, error } = await SB.rpc('finans_kaydet', { p_veri: kopya, p_surum: surum, p_gecmis: yeni, p_belge: BELGE });
       if (error) throw error;
       surum = data;
       sonGiden = metin;
@@ -2676,11 +2678,11 @@ window.__ufInit = init;
     if (yHata) return engel('Bağlantı hatası', yHata.message);
     if (!yetki) return engel('Yetki yok', 'Bu hesabın finans modülüne erişim yetkisi yok.', true);
 
-    const { data: belge, error } = await SB.from('finans_belge').select('veri,surum').maybeSingle();
+    const { data: belge, error } = await SB.from('finans_belge').select('veri,surum').eq('id', BELGE).maybeSingle();
     if (error) return engel('Veriler alınamadı', error.message);
     const gecmis = [];
     for (let i = 0; ; i += 1000) {
-      const { data, error: gHata } = await SB.from('finans_islem_gecmisi').select('kayit').order('id').range(i, i + 999);
+      const { data, error: gHata } = await SB.from('finans_islem_gecmisi').select('kayit').eq('belge', BELGE).order('id').range(i, i + 999);
       if (gHata) return engel('İşlem geçmişi alınamadı', gHata.message);
       data.forEach(r => { gecmis.push(r.kayit); if (r.kayit && r.kayit.id) gonderilen.add(r.kayit.id); });
       if (data.length < 1000) break;
