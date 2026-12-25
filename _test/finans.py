@@ -36,9 +36,13 @@ SAHTE = r'''
     rpc: function(ad, a){
       S.cagri.push('rpc:' + ad); sakla();
       if (ad === 'finans_yetkili_mi') return Promise.resolve({ data: !!window.__YETKI, error: null });
+      if (ad === 'finans_rolum') return Promise.resolve({ data: window.__ROL || 'yonetici', error: null });
       if (ad === 'finans_kaydet') {
         var su = S.belge ? S.belge.surum : 0;
         if (a.p_surum !== su) return Promise.resolve({ data: null, error: { code: '40001', message: 'Veriler başka bir yerde değiştirildi. Sayfayı yenileyin.' } });
+        var onay = a.p_veri._onay === 'toplu'; delete a.p_veri._onay;
+        var bad = S.belge && ['orgs','passengers','collections','payments','costs'].find(function(k){ var o = (S.belge.veri[k]||[]).length, n = (a.p_veri[k]||[]).length; return o >= 3 && (n === 0 || (o >= 10 && n < o / 2)); });
+        if (bad && !onay) { S.cagri.push('toplu-red:' + bad); sakla(); return Promise.resolve({ data: null, error: { code: 'P0010', message: 'Toplu silme algılandı (' + bad + '). Kaydedilmedi; sayfayı yenileyin.' } }); }
         S.belge = { veri: a.p_veri, surum: su + 1 };
         a.p_gecmis.forEach(function(g){ g.user = 'sunucu@test'; S.gecmis.push(g); });
         sakla();

@@ -6,7 +6,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>window.__ufBelge = 2;</script>
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>TEST · Finans V1.5 – İsmail Coşar Turizm</title>
+<title>TEST · Finans V1.6 FINAL – İsmail Coşar Turizm</title>
 <style>
 :root{--navy:#14285a;--navy2:#1f3c80;--red:#c8102e;--bg:#f4f6fa;--line:#e2e7f0;--txt:#1b2333;--muted:#6b7590;--ok:#16824a;--warn:#b86e00;--err:#c8102e}
 *{box-sizing:border-box}
@@ -134,13 +134,13 @@ nav a.nop{opacity:.45}nav a.nop .lbl::after{content:' 🔒'}
 .drop:hover,.drop.on{background:#e6edfa;border-color:var(--red)}
 select.unm{border-color:var(--warn);background:#fff8ec}
 body.dragging #view{outline:3px dashed var(--red);outline-offset:-6px}
-@media print{aside,header.top,.toolbar,.btn{display:none!important}
+@media print{aside,header.top,.toolbar,.btn,#ufBulut,#ufTest,#toast,.mf,.x{display:none!important}
  body.printing .app,body.printing #modalRoot,body.printing #toast{display:none!important}
  body.printing #printArea{display:block}
  @page{size:A4;margin:14mm}}
 .pq{-webkit-print-color-adjust:exact;print-color-adjust:exact;font-size:12px;color:#1b2333;max-width:780px;margin:0 auto}
 .pqh{display:flex;gap:14px;align-items:center;border-bottom:3px solid var(--red);padding-bottom:10px;margin-bottom:12px}
-.pqh h1{margin:0;color:var(--navy);font-size:20px}.pqh .logo{width:44px;height:44px;border-radius:8px;background:var(--red);color:#fff;display:grid;place-items:center;font-weight:800}
+.pqlogo{height:46px;width:auto;flex-shrink:0}.pqh h1{margin:0;color:var(--navy);font-size:20px}.pqh .logo{width:44px;height:44px;border-radius:8px;background:var(--red);color:#fff;display:grid;place-items:center;font-weight:800}
 .pqd{margin-left:auto;text-align:right;color:var(--muted)}
 .pq h2{color:var(--navy);font-size:14px;margin:14px 0 6px}
 .pqt{width:100%;border-collapse:collapse}.pqt th,.pqt td{border:1px solid #d9dfeb;padding:6px 8px;text-align:left}.pqt th{background:#eef2fa;color:var(--navy)}.pqt td.r{text-align:right;font-weight:600}
@@ -151,7 +151,7 @@ body.dragging #view{outline:3px dashed var(--red);outline-offset:-6px}
 <body>
 <div class="app">
  <aside id="side">
-  <div class="brand"><div class="logo">İC</div><div class="bt">İsmail Coşar Turizm<small>Umre Finans V1.4</small></div></div>
+  <div class="brand"><div class="logo">İC</div><div class="bt">İsmail Coşar Turizm<small>Umre Finans V1.6 FINAL</small></div></div>
   <nav id="nav"></nav>
  </aside>
  <div class="mob-ovl" id="mobOvl"></div>
@@ -556,7 +556,7 @@ function customerQuote(d,ci,r,no){
  const exc=[...(!d.useMk?['Mekke oteli']:[]),...(!d.useMd?['Medine oteli']:[]),...d.svcs.filter(s=>!s.on).map(s=>s.label),'Kişisel harcamalar'];
  const prices=Object.keys(r.roomSale).map(k=>[`${['','Tek','İki','Üç','Dört','Beş'][k]} kişilik odada (kişi başı)`,r.roomSale[k]]);
  if(r.C)prices.push(['Çocuk (kişi başı)',r.chSale]);if(r.I)prices.push(['Bebek (kişi başı)',r.infSale]);
- return{company:DB.settings.companies[0]||'İsmail Coşar Turizm',customer:d.customer,phone:d.phone,no,dep,ret,N,cat:c.name,hotels,inc,exc,prices,total:r.sale,A:r.A,C:r.C,I:r.I,validUntil:addDays(today(),num(d.valid)||7)};
+ return{company:DB.settings.companies[0]||'İsmail Coşar Turizm',customer:d.customer,phone:d.phone,no,dep,ret,N,cat:c.name,hotels,inc,exc,prices,total:r.sale,A:r.A,C:r.C,I:r.I,validUntil:d._validUntil||addDays(today(),num(d.valid)||7)};
 }
 function waText(d,ci,r,no){
  const o=customerQuote(d,ci,r,no);const L=[];
@@ -1113,7 +1113,7 @@ function pickFile(accept,cb){const f=$('#fileIn');f.value='';f.accept=accept;f.o
 
 function printQuote(d,ci,r,no){
  const o=customerQuote(d,ci,r,no);
- const html=`<div class="pq"><div class="pqh"><div class="logo">İC</div><div><h1>${esc(o.company)}</h1><div>Umre Fiyat Teklifi${no?' · '+esc(no):''}</div></div><div class="pqd">Teklif tarihi: ${fdate(today())}<br>Geçerlilik: ${fdate(o.validUntil)}</div></div>
+ const html=`<div class="pq"><div class="pqh"><img class="pqlogo" src="logo-ust.png" alt="İsmail Coşar Turizm"><div><h1>${esc(o.company)}</h1><div>Umre Fiyat Teklifi${no?' · '+esc(no):''}</div></div><div class="pqd">Teklif tarihi: ${fdate(today())}<br>Geçerlilik: ${fdate(o.validUntil)}</div></div>
  <table class="pqt"><tr><th>Müşteri</th><td>${esc(o.customer||'')}${o.phone?' · '+esc(o.phone):''}</td></tr><tr><th>Seyahat tarihleri</th><td>${o.dep?fdate(o.dep)+' – '+fdate(o.ret):'Belirlenecek'} (${o.N} gece)</td></tr><tr><th>Paket</th><td>${esc(o.cat)}</td></tr><tr><th>Kişi sayısı</th><td>${o.A} yetişkin${o.C?', '+o.C+' çocuk':''}${o.I?', '+o.I+' bebek':''}</td></tr></table>
  <h2>Otel bilgileri</h2><table class="pqt"><tr><th>Şehir</th><th>Otel</th><th>Harem'e mesafe</th><th>Yemek</th><th>Gece</th></tr>${o.hotels.map(h=>`<tr><td>${h.city}</td><td>${esc(h.name)}</td><td>${esc(h.distance)}</td><td>${esc(h.meal)}</td><td>${h.n}</td></tr>`).join('')}</table>
  <h2>Fiyatlar</h2><table class="pqt">${o.prices.map(([l,v])=>`<tr><td>${l}</td><td class="r">${fmt(v,0)} USD</td></tr>`).join('')}<tr class="tot"><td>Toplam satış fiyatı</td><td class="r">${fmt(o.total,0)} USD</td></tr></table>
@@ -1864,8 +1864,8 @@ V.qarch_after=()=>{$$('[data-qst]').forEach(s=>s.onchange=()=>{const q=byId('quo
 ACT.qNew=()=>{ST.qDraft=newDraft();go('quote')};
 ACT.qOpen=id=>{const q=byId('quotes',id);ST.qDraft={...migrateDraft(JSON.parse(JSON.stringify(q.input))),id:q.id,no:q.no};go('quote')};
 ACT.qCopy=id=>{const q=byId('quotes',id);ST.qDraft=migrateDraft(JSON.parse(JSON.stringify(q.input)));toast('Teklif kopyalandı; kaydettiğinizde yeni numara alır.');go('quote')};
-ACT.qArWa=id=>{const q=byId('quotes',id);const d=migrateDraft(JSON.parse(JSON.stringify(q.input)));const r=q.results[q.cat]||calcQuote(d,d.cols[q.cat]);showWa(waText(d,q.cat,r,q.no),()=>printQuote(d,q.cat,r,q.no))};
-ACT.qArPdf=id=>{const q=byId('quotes',id);const d=migrateDraft(JSON.parse(JSON.stringify(q.input)));const r=q.results[q.cat]||calcQuote(d,d.cols[q.cat]);printQuote(d,q.cat,r,q.no)};
+ACT.qArWa=id=>{const q=byId('quotes',id);const d=migrateDraft(JSON.parse(JSON.stringify(q.input)));d._validUntil=q.validUntil;const r=q.results[q.cat]||calcQuote(d,d.cols[q.cat]);showWa(waText(d,q.cat,r,q.no),()=>printQuote(d,q.cat,r,q.no))};
+ACT.qArPdf=id=>{const q=byId('quotes',id);const d=migrateDraft(JSON.parse(JSON.stringify(q.input)));d._validUntil=q.validUntil;const r=q.results[q.cat]||calcQuote(d,d.cols[q.cat]);printQuote(d,q.cat,r,q.no)};
 ACT.qDel=id=>confirmBox('Teklif silinsin mi?',()=>{DB.quotes=DB.quotes.filter(q=>q.id!==id);save();render()},'Sil');
 ACT.qConv=id=>{
  const q=byId('quotes',id);const d=migrateDraft(JSON.parse(JSON.stringify(q.input))),c=d.cols[q.cat],r=q.results[q.cat];
@@ -1945,7 +1945,7 @@ V.set=()=>{const s=DB.settings;const nDemo=['orgs','passengers','collections','v
  <div class="card"><h3>Veri yönetimi</h3><p class="hint">Veriler İsmail Coşar Turizm veritabanında saklanır; her değişiklik işlem geçmişine yazılır ve önceki hâller sunucuda korunur. Ek güvence için ara sıra JSON yedeği alabilirsiniz.</p>
  <div class="row"><button class="btn" data-act="backup">JSON yedek indir</button><button class="btn ghost" data-act="restore">JSON yedekten geri yükle</button><button class="btn ghost" data-act="demoLoad">Demo verilerini yükle</button><button class="btn red" data-act="demoClear">Demo verilerini temizle (${nDemo})</button><button class="btn red" data-act="wipe">Tüm verileri sil – boş başla</button></div>
  <p class="hint" style="margin-top:10px">Kayıt sayıları: ${['orgs','passengers','collections','costs','vendors','payments','accounts','hotels','services','quotes'].map(k=>`${k}: ${DB[k].length}`).join(' · ')}</p></div>
- <div class="card"><h3>Hakkında</h3><p class="hint">İsmail Coşar Turizm – Umre Finans, Maliyet ve Teklif Yönetim Sistemi · V1.4 · Veri şeması ${DB.meta.schema}${DB.meta.migratedFrom?' (V'+DB.meta.migratedFrom+' verisinden aktarıldı)':''}. Ana hesap para birimi USD. Tarih formatı GG.AA.YYYY.</p></div>`};
+ <div class="card"><h3>Hakkında</h3><p class="hint">İsmail Coşar Turizm – Umre Finans, Maliyet ve Teklif Yönetim Sistemi · V1.6 FINAL · Veri şeması ${DB.meta.schema}${DB.meta.migratedFrom?' (V'+DB.meta.migratedFrom+' verisinden aktarıldı)':''}. Ana hesap para birimi USD. Tarih formatı GG.AA.YYYY.</p></div>`};
 ACT.setRates=()=>{const e=[];$$('[data-rate]').forEach(i=>{const n=num(i.value);if(!(n>0))e.push(i.dataset.rate)});if(e.length){toast('Geçersiz kur: '+e.join(', ')+' (sıfırdan büyük olmalı)',true);return}$$('[data-rate]').forEach(i=>DB.settings.rates[i.dataset.rate]=num(i.value));save();render();toast('Kurlar kaydedildi. Eski işlemler etkilenmedi.')};
 ACT.setGen=()=>{const c=$('#setComp').value.split('\n').map(x=>x.trim()).filter(Boolean);if(!c.length){toast('En az bir şirket giriniz.',true);return}DB.settings.companies=c;DB.settings.quoteValidity=Math.max(1,num($('#setVal').value));DB.settings.rounding=num($('#setRnd').value);save();toast('Ayarlar kaydedildi.')};
 ACT.backup=()=>{saveNow();download(`umre-finans-yedek-${today()}.json`,JSON.stringify(DB,null,1),'application/json');toast('Yedek indirildi.')};
@@ -2580,7 +2580,7 @@ function init(){
  $('#mobOvl').onclick=()=>{$('#side').classList.remove('open');$('#mobOvl').classList.remove('on')};
  ['input','change'].forEach(ev=>$('#view').addEventListener(ev,e=>{if(ST.view==='quote')qHandler(e)}));
  render();
- if(first){openModal('Hoş geldiniz – Umre Finans V1.4',`<p>Nasıl başlamak istersiniz?</p><p class="hint">Demo veriler tamamen kurgusaldır ve <span class="demo">DEMO</span> olarak işaretlidir. Daha sonra Ayarlar ekranından tek tıkla temizlenebilir.</p>`,
+ if(first){openModal('Hoş geldiniz – Umre Finans V1.6 FINAL',`<p>Nasıl başlamak istersiniz?</p><p class="hint">Demo veriler tamamen kurgusaldır ve <span class="demo">DEMO</span> olarak işaretlidir. Daha sonra Ayarlar ekranından tek tıkla temizlenebilir.</p>`,
   [{t:'Demo verilerle başla',cls:'red',fn:o=>{seedDemo();saveNow();closeModal(o);render()}},{t:'Boş veriyle başla',fn:o=>{saveNow();closeModal(o);render()}}])}
  else saveNow();
 }
@@ -2635,6 +2635,8 @@ window.__ufInit = init;
     const kopya = JSON.parse(JSON.stringify(db));
     const yeni = (kopya.audit || []).filter(a => a && a.id && !gonderilen.has(a.id));
     delete kopya.audit;
+    const toplu = !!window.__ufToplu;
+    if (toplu) kopya._onay = 'toplu';   // kullanıcının onayladığı toplu silme / geri yükleme (sunucu ayrıca yönetici rolünü kontrol eder)
     const metin = JSON.stringify(kopya);
     if (metin === sonGiden && !yeni.length) { calisiyor = false; if (bekleyen) gonder(); return; }
     rozet('Kaydediliyor…');
@@ -2643,6 +2645,7 @@ window.__ufInit = init;
       if (error) throw error;
       surum = data;
       sonGiden = metin;
+      if (toplu) window.__ufToplu = false;
       yeni.forEach(a => gonderilen.add(a.id));
       rozet('Kaydedildi ✓', 'ok');
     } catch (e) {
@@ -2651,6 +2654,11 @@ window.__ufInit = init;
         durdu = true;
         rozet('Kaydedilmedi: başka yerde değişiklik var', 'hata');
         openModal('Kayıt durduruldu', '<p>' + esc(m) + '</p><p class="hint">Son değişikliğiniz kaydedilmedi. Sayfayı yenileyip tekrar yapın.</p>',
+          [{ t: 'Sayfayı yenile', cls: 'red', fn: () => location.reload() }]);
+      } else if (e && e.code === 'P0010') {
+        durdu = true;
+        rozet('Kaydedilmedi: toplu silme', 'hata');
+        openModal('Kayıt durduruldu', '<p>' + esc(m) + '</p><p class="hint">Çok sayıda kaydı birden silen değişiklikler yalnız "Tüm verileri sil", "Yedekten geri yükle", "Organizasyonu sil" gibi onaylı işlemlerle yapılabilir. Verileriniz sunucuda değişmedi.</p>',
           [{ t: 'Sayfayı yenile', cls: 'red', fn: () => location.reload() }]);
       } else if (e && e.code === '42501') {
         durdu = true;
@@ -2697,8 +2705,10 @@ window.__ufInit = init;
     }
     if (belge) { ilkVeri = belge.veri; surum = belge.surum; sonGiden = JSON.stringify(belge.veri); ilkVeri.audit = gecmis; }
 
+    const { data: rol } = await SB.rpc('finans_rolum');
     Store.setAdapter(Adaptor);
-    Auth.user = { id: session.user.id, name: session.user.email, role: 'yonetici' };
+    Auth.user = { id: session.user.id, name: session.user.email, role: (rol && ROLES[rol]) ? rol : 'yonetici' };
+    Auth.sunucuRolu = true;   // rol sunucudan gelir; arayüzde değiştirilemez
     window.__ufInit();
 
     // İki şirketin ayrımı: Begül Turizm şirket listesinde olsun
@@ -2722,7 +2732,7 @@ window.__ufInit = init;
     s.id = 'ufTest';
     s.style.cssText = 'position:sticky;top:0;z-index:80;background:#b3261e;color:#fff;padding:8px 14px;font-size:13px;display:flex;gap:12px;align-items:center;flex-wrap:wrap';
     const t = document.createElement('span');
-    t.innerHTML = '<b>TEST ORTAMI (V1.5)</b> – Burada yapılan değişiklikler canlı finans verisini etkilemez.';
+    t.innerHTML = '<b>TEST ORTAMI (V1.6 FINAL)</b> – Burada yapılan değişiklikler canlı finans verisini etkilemez.';
     const b = document.createElement('button');
     b.className = 'btn sm'; b.id = 'ufTestKopya'; b.textContent = 'Canlı verilerden yeniden kopyala';
     b.onclick = () => openModal('Test verisini yenile', '<p>Test ortamındaki bütün değişiklikler silinir, canlı finans verisinin güncel hâli kopyalanır. Canlı veri değişmez.</p>',
@@ -3261,17 +3271,18 @@ costSyncList = function (o) {
   return DB.costs.filter(x => x.orgId === o.id && T[x.per] !== undefined && !x.stayKey).map(x => {
     const used = num(x.qty) > 0 || num(x.est) > 0 || num(x.unit) > 0; if (!used) return null;
     const excl = new Set(x.excl || []);
+    const inPkg = p => !x.pkg || paxPkg(o, p) === x.pkg;
     let to = T[x.per], dTo = num(x.days), note = '';
     if (reg && (x.per === 'mk' || x.per === 'md')) {
-      const cp = cityPeople(o, x.per === 'mk' ? 'Mekke' : 'Medine'), list = cp.list.filter(p => !excl.has(p.id));
+      const cp = cityPeople(o, x.per === 'mk' ? 'Mekke' : 'Medine'), list = cp.list.filter(p => !excl.has(p.id) && inPkg(p));
       if (cp.pn && (CALC[x.calc] || {}).f === 3) { to = sum(list, p => cp.pn[p.id]); dTo = 1; note = 'Konaklama süreleri farklı: adet = kişi-gece'; }
       else { to = list.length; if ((CALC[x.calc] || {}).f === 3 && cp.nights) dTo = cp.nights; }
-    } else if (reg && PER_PAX[x.per]) to = ps.filter(p => PER_PAX[x.per](p) && !excl.has(p.id)).length;
+    } else if (reg && PER_PAX[x.per]) to = ps.filter(p => PER_PAX[x.per](p) && !excl.has(p.id) && inPkg(p)).length;
     if (!dTo && (CALC[x.calc] || {}).f === 3) dTo = x.per === 'mk' ? num(o.mkN) : x.per === 'md' ? num(o.mdN) : x.per === 'staffdays' ? tripDays : 0;
     const protect = x.locked ? 'Kesin' : x.qtyFixed ? 'Adet elle sabitlendi' : num(x.unit) > 0 ? 'Gerçek maliyet girilmiş' : '';
     if (!protect && num(x.qty) === to && num(x.days) === dTo) return null;
     if (protect && num(x.qty) === to) return null;
-    return { c: x, from: num(x.qty), to, dFrom: num(x.days), dTo, protect, note, excl: excl.size };
+    return { c: x, from: num(x.qty), to, dFrom: num(x.days), dTo, protect, note: [note, x.pkg ? 'Yalnız ' + x.pkg + ' paketi' : ''].filter(Boolean).join(' · '), excl: excl.size };
   }).filter(Boolean);
 };
 ACT.costSync = id => {
@@ -3290,12 +3301,15 @@ ACT.costScope = id => {
   const c = byId('costs', id), o = byId('orgs', c.orgId);
   const ps = DB.passengers.filter(p => p.orgId === o.id && !isCancel(p) && (!PER_PAX[c.per] || PER_PAX[c.per](p)));
   const ex = new Set(c.excl || []);
-  const m = openModal(`Kapsam – ${esc(c.name)}`, `<p class="hint">İşareti kaldırılan yolcular bu hizmetin adedine sayılmaz (ör. hızlı tren kullanmayan, vizesi önceden olan). <b id="scSay"></b> yolcu dahil.</p>
+  const pkgs = [...new Set([...orgHotels(o).map(h => h.pkg), ...ps.map(p => paxPkg(o, p))].filter(Boolean))];
+  const m = openModal(`Kapsam – ${esc(c.name)}`, `<div class="fg"><label class="fld"><span>Bu hizmet hangi paket için?</span><select id="scPkg"><option value="">Tüm paketler (ortak)</option>${pkgs.map(k => `<option ${c.pkg === k ? 'selected' : ''}>${esc(k)}</option>`).join('')}</select></label></div>
+    <p class="hint">Paket seçilirse kalem o paketin doğrudan maliyeti olur ve adet yalnız o paketin yolcularından hesaplanır. İşareti kaldırılan yolcular hizmetin adedine sayılmaz (ör. hızlı tren kullanmayan, vizesi önceden olan). <b id="scSay"></b> yolcu dahil.</p>
     <div class="row" style="margin-bottom:6px"><label class="fld chk"><input type="checkbox" id="scAll"> Tümü</label></div>
-    <div class="tw" style="max-height:50vh"><table class="t"><tbody>${ps.map(p => `<tr><td><input type="checkbox" data-sc="${p.id}" ${ex.has(p.id) ? '' : 'checked'}></td><td>${esc(p.name)}</td><td>${lab(PAX_TYPES, p.type)}</td><td>${lab(AGE, p.age || 'adult')}</td><td>${esc(p.group || '')}</td></tr>`).join('')}</tbody></table></div>`,
-  [{ t: 'Kaydet', fn: mm => { const out = $$('[data-sc]', mm).filter(x => !x.checked).map(x => x.dataset.sc); c.excl = out.length ? out : undefined; save(); closeModal(mm); toast(`${out.length} yolcu kapsam dışı. Adetleri güncellemek için "Adetleri yolcu sayısına göre güncelle"yi tekrar açın.`); const ov = [...document.querySelectorAll('#modalRoot .ovl')]; if (ov.length) ov.forEach(x => x.remove()); render(); } }], true);
+    <div class="tw" style="max-height:50vh"><table class="t"><tbody>${ps.map(p => `<tr data-pk="${esc(paxPkg(o, p))}"><td><input type="checkbox" data-sc="${p.id}" ${ex.has(p.id) ? '' : 'checked'}></td><td>${esc(p.name)}</td><td>${esc(paxPkg(o, p))}</td><td>${lab(PAX_TYPES, p.type)}</td><td>${lab(AGE, p.age || 'adult')}</td><td>${esc(p.group || '')}</td></tr>`).join('')}</tbody></table></div>`,
+  [{ t: 'Kaydet', fn: mm => { const out = $$('[data-sc]', mm).filter(x => !x.checked).map(x => x.dataset.sc); c.excl = out.length ? out : undefined; c.pkg = $('#scPkg', mm).value || undefined; save(); closeModal(mm); toast(`${out.length} yolcu kapsam dışı. Adetleri güncellemek için "Adetleri yolcu sayısına göre güncelle"yi tekrar açın.`); const ov = [...document.querySelectorAll('#modalRoot .ovl')]; if (ov.length) ov.forEach(x => x.remove()); render(); } }], true);
   const say = () => { $('#scSay', m).textContent = $$('[data-sc]', m).filter(x => x.checked).length; };
-  m.addEventListener('change', e => { if (e.target.id === 'scAll') $$('[data-sc]', m).forEach(x => { x.checked = e.target.checked; }); say(); }); say();
+  const pf = () => { const v = $('#scPkg', m).value; $$('tr[data-pk]', m).forEach(tr => { tr.style.display = !v || tr.dataset.pk === v ? '' : 'none'; }); };
+  m.addEventListener('change', e => { if (e.target.id === 'scAll') $$('[data-sc]', m).forEach(x => { x.checked = e.target.checked; }); if (e.target.id === 'scPkg') pf(); say(); }); pf(); say();
 };
 
 /* ---------- 8. Toplu düzenleme filtreleri, paket ve oda tipine göre satış fiyatı ---------- */
@@ -3503,6 +3517,143 @@ ACT.konRepDl = k => { const o = byId('orgs', ST.orgId), v = konReports(o)[k]; ex
       $$('#costT tr.cat').forEach(tr => { let x = tr.nextElementSibling, any = false; while (x && !x.classList.contains('cat')) { if (x.style.display !== 'none') any = true; x = x.nextElementSibling; } tr.style.display = any || (!h && !t) ? '' : 'none'; });
       $('#cfSay').textContent = h || t ? `${n} satır gösteriliyor` : ''; ST.cfH = h; ST.cfT = t; };
     fH.value = ST.cfH || ''; fT.value = ST.cfT || ''; fH.onchange = run; fT.onchange = run; run(); };
+})();
+</script>
+<script id="uf-v16">
+'use strict';
+/* =========================================================
+   KATMAN 12 – UMRE FİNANS V1.6 FINAL: SON DÜZELTMELER
+   - Rol sunucudan gelir (finans_rolum); arayüzdeki "Test rolü" seçimi kaldırıldı
+   - Toplu silme / yedekten geri yükleme yalnız onaylı işlemle (sunucu ayrıca denetler)
+   - Eksik maliyet ve düşük kâr marjı uyarıları (organizasyon, genel yönetim, hızlı teklif)
+   - Ücretsiz yolcu ve personelin gerçek maliyeti (yararlandıkları hizmetlerden)
+   - Boş yatak, kullanılmayan oda, iptal, iade ve kur farkı raporu
+   ========================================================= */
+const lowMargin = () => (DB.settings && DB.settings.lowMargin !== undefined && DB.settings.lowMargin !== '') ? num(DB.settings.lowMargin) : 10;
+
+/* ---------- Yetki: sunucu rolü ---------- */
+authCard = function () {
+  const r = ROLES[Auth.user.role] || {};
+  return `<div class="card" id="rolKart"><h3>Yetki</h3><p class="hint">Rolünüz sunucudan gelir ve bu ekrandan değiştirilemez: <b>${esc(r.ad || Auth.user.role)}</b>. Finans verisine yalnız finans yetkisi verilmiş hesaplar erişir; toplu silme, yedekten geri yükleme ve kapalı organizasyonda değişiklik yalnız yönetici rolüyle yapılabilir (veritabanı kuralı).</p>
+   <p class="hint">Veri: <b>${esc(Store.adapter.name)}</b> · İşlem geçmişi kaydı: ${(DB.audit || []).length}</p></div>`;
+};
+Auth.setRole = function () { if (Auth.sunucuRolu) throw new Error('Rol sunucudan gelir.'); };
+
+/* ---------- Toplu silme yalnız onaylı işlemlerle ---------- */
+(function () {
+  const isaretle = () => { window.__ufToplu = true; clearTimeout(window.__ufTopluT); window.__ufTopluT = setTimeout(() => { window.__ufToplu = false; }, 120000); };
+  ['wipe', 'restore', 'demoClear', 'orgDel'].forEach(k => {
+    const asil = ACT[k]; if (!asil) return;
+    ACT[k] = (...a) => { if (!Auth.can('kapali_duzeltme') && k !== 'orgDel') { toast('Bu işlem yalnız yönetici içindir.', true); return; } isaretle(); return asil(...a); };
+  });
+  if (typeof IW !== 'undefined' && IW.undo) { const u = IW.undo.bind(IW); IW.undo = id => { isaretle(); return u(id); }; }
+})();
+
+/* ---------- Uyarılar ---------- */
+function orgWarnings(o, pl) {
+  pl = pl || orgPL(o); const out = [], th = lowMargin();
+  if (pl.missing) out.push({ k: 'eksik', msg: `${pl.missing} maliyet kaleminde gerçekleşen maliyet girilmemiş; kâr kesinleşmedi.` });
+  const noPrice = pl.costs.filter(x => (num(x.c.qty) > 0) && !(num(x.c.est) > 0) && !(num(x.c.unit) > 0) && !(x.c.calc === 'komisyon')).length;
+  if (noPrice) out.push({ k: 'fiyat', msg: `${noPrice} maliyet kaleminde adet var ama fiyat yok (sıfır maliyet sayılmaz, tamamlayın).` });
+  if (pl.net > 0 && pl.estMargin < th) out.push({ k: 'marj', msg: `Tahmini kâr marjı %${fmt(pl.estMargin, 1)} – eşik %${fmt(th, 0)}${pl.estProfit < 0 ? ' (zarar)' : ''}.` });
+  if (pl.net > 0 && pl.act > 0 && !pl.provisional && pl.margin < th) out.push({ k: 'marj', msg: `Gerçekleşen kâr marjı %${fmt(pl.margin, 1)} – eşik %${fmt(th, 0)}.` });
+  if (pl.cnt.has && (num(o.paidPax) + num(o.freePax)) && (pl.cnt.act.total !== num(o.paidPax) + num(o.freePax))) out.push({ k: 'sayi', msg: `Planlanan yolcu ${num(o.paidPax) + num(o.freePax)} (${num(o.paidPax)} ücretli), kayıtlı yolcu ${pl.cnt.act.total} (${pl.cnt.act.paid} ücretli, ${pl.cnt.act.free} ücretsiz). Hesaplar kayıtlı sayılarla yapılır.` });
+  return out;
+}
+function warnBox(ws, id) {
+  if (!ws.length) return '';
+  return `<div class="alert w" id="${id}"><b>Uyarılar:</b><ul style="margin:6px 0 0 18px">${ws.map(w => `<li>${esc(w.msg)}</li>`).join('')}</ul></div>`;
+}
+
+/* ---------- Ücretsiz yolcu ve personelin gerçek maliyeti ---------- */
+function headCosts(o) {
+  const pl = orgPL(o), useAct = pl.act > 0;
+  const val = k => useAct ? (k.actUSD > 0 ? k.actUSD : 0) : k.estUSD;
+  const ps = DB.passengers.filter(p => p.orgId === o.id && !isCancel(p));
+  const hs = orgHotels(o);
+  const res = { free: 0, staff: 0, freeN: ps.filter(p => p.type === 'free').length, staffN: ps.filter(p => p.type === 'staff').length, group: 0, rows: [], basis: useAct ? 'gerçekleşen' : 'tahmini' };
+  pl.costs.forEach(({ c, k }) => {
+    const v = val(k); if (!v) return;
+    let inc = null;
+    if (c.stayHotel) {
+      const h = hs.find(x => x.id === c.stayHotel); if (!h) return;
+      const r = hotelRooms(o, h); const g = r.guests.filter(x => x.no && typeCap(x.t) === String(c.cap));
+      inc = g.map(x => x.p);
+    } else if ((c.cat === 'C' || c.cat === 'D') && (isHotelLine(c) || (c.per && /^h/.test(c.per)))) {
+      const city = c.cat === 'C' ? 'Mekke' : 'Medine'; inc = hs.some(h => h.city === city) ? cityPeople(o, city).list : ps;
+    } else if (c.cat === 'H' && !PER_PAX[c.per]) { res.staff += v; res.rows.push([c.name, 'Personel gideri', 0, res.staffN, v]); return; }
+    else if (PER_PAX[c.per] || c.per === 'mk' || c.per === 'md') {
+      const ex = new Set(c.excl || []);
+      const base = c.per === 'mk' || c.per === 'md' ? cityPeople(o, c.per === 'mk' ? 'Mekke' : 'Medine').list : ps.filter(PER_PAX[c.per]);
+      inc = base.filter(p => !ex.has(p.id) && (!c.pkg || paxPkg(o, p) === c.pkg));
+    } else { res.group += v; return; }
+    if (!inc || !inc.length) return;
+    const per = v / inc.length, f = inc.filter(p => p.type === 'free').length, s = inc.filter(p => p.type === 'staff').length;
+    if (f || s) { res.free += per * f; res.staff += per * s; res.rows.push([c.name, '', f, s, per]); }
+  });
+  return res;
+}
+
+/* ---------- Boş yatak, kullanılmayan oda, iptal, iade, kur farkı ---------- */
+function lossReport(o) {
+  const pl = orgPL(o), hs = orgHotels(o), out = { empty: 0, emptyBeds: 0, unused: 0, unusedRooms: 0, rows: [] };
+  hs.forEach(h => {
+    const r = hotelRooms(o, h), lines = DB.costs.filter(c => c.stayHotel === h.id).map(c => ({ c, k: costCalc(c) }));
+    CAP_KEYS.forEach(cap => {
+      const ls = lines.filter(x => String(x.c.cap) === cap); if (!ls.length) return;
+      const cost = sum(ls, x => x.k.actUSD > 0 ? x.k.actUSD : x.k.estUSD), roomsPaid = Math.max(...ls.map(x => num(x.c.qty)));
+      const perRoom = roomsPaid ? cost / roomsPaid : 0;
+      const rooms = Object.values(r.rooms).filter(x => x.cap === cap);
+      const eb = sum(rooms, x => Math.max(0, num(cap) - x.g.length));
+      if (eb) { const v = perRoom / num(cap) * eb; out.empty += v; out.emptyBeds += eb; out.rows.push([h.name, capLabel(cap), 'Boş yatak', eb, v]); }
+      const un = Math.max(0, roomsPaid - rooms.length);
+      if (un) { const v = perRoom * un; out.unused += v; out.unusedRooms += un; out.rows.push([h.name, capLabel(cap), 'Kullanılmayan oda', un, v]); }
+    });
+  });
+  const ps = DB.passengers.filter(p => p.orgId === o.id), can = ps.filter(isCancel);
+  out.cancelN = can.length; out.cancelFee = sum(can, p => paxCalc(p).netUSD);
+  out.cancelLost = sum(can, p => p.type === 'paid' ? toUSD(Math.max(0, num(p.price) - num(p.discount) + num(p.extra)), num(p.rate) || rate(p.cur)) : 0) - out.cancelFee;
+  const colls = DB.collections.filter(c => c.orgId === o.id);
+  out.refund = sum(colls.filter(c => c.type === 'iade'), c => num(c.usd)); out.refundN = colls.filter(c => c.type === 'iade').length;
+  out.toRefund = sum(ps.map(paxCalc).filter(k => k.balUSD < -0.004), k => -k.balUSD);
+  out.fx = pl.fx;
+  return out;
+}
+function lossCard(o) {
+  const L = lossReport(o), H = headCosts(o);
+  return `<div class="card" id="kayipKart"><h3>Ücretsiz yolcu, personel ve kayıp kalemleri (USD)</h3>
+   <div class="kpis">
+    ${kpi('Ücretsiz yolcu gerçek maliyeti', usd(H.free), `${H.freeN} kişi · yararlandığı hizmetlerden (${H.basis})`)}
+    ${kpi('Personel gerçek maliyeti', usd(H.staff), `${H.staffN} kişi · hizmetler + personel giderleri`)}
+    ${kpi('Boş yatak maliyeti', usd(L.empty), `${L.emptyBeds} boş yatak (oda dağılımından)`)}
+    ${kpi('Kullanılmayan oda maliyeti', usd(L.unused), `${L.unusedRooms} oda satın alındı, kullanılmadı`)}
+    ${kpi('İptal', usd(L.cancelFee), `${L.cancelN} iptal · kesinti geliri; vazgeçilen satış ${usd(L.cancelLost)}`)}
+    ${kpi('İade', usd(L.refund), `${L.refundN} iade yapıldı${L.toRefund > 0.004 ? ` · iade edilecek ${usd(L.toRefund)}` : ''}`)}
+    ${kpi('Kur farkı', usd(L.fx), 'Pozitif kazanç, negatif kayıp', cls(L.fx))}
+   </div>
+   <p class="hint">Ücretsiz yolcu ve personel maliyeti, kullandıkları otel odası ve kişi bazlı hizmetlerin kişi başı tutarından hesaplanır; grup giderleri (${usd(H.group)}) kişiye bölünmez. Boş yatak ve kullanılmayan oda, oda dağılımından oluşturulan otel maliyet satırlarından hesaplanır. Bu kalemler toplam maliyete ayrıca eklenmez; mevcut maliyetin içindeki payı gösterir.</p>
+   ${L.rows.length ? tbl([{ h: 'Otel', f: x => esc(x[0]) }, { h: 'Oda tipi', f: x => x[1] }, { h: 'Kalem', f: x => x[2] }, { h: 'Adet', n: 1, f: x => x[3] }, { h: 'Maliyet', n: 1, f: x => usd(x[4]) }], L.rows) : ''}</div>`;
+}
+
+/* ---------- Ekrana bağlama ---------- */
+(function () {
+  const asilOrg = V.org;
+  V.org = () => { const h = asilOrg(); const o = byId('orgs', ST.orgId); if (!o) return h;
+    const w = warnBox(orgWarnings(o), 'orgUyari');
+    let out = h.replace('<div class="kpis">', w + '<div class="kpis">');
+    const i = out.indexOf('<div class="card"><h3>Maliyet ve kârlılık analizi');
+    return i < 0 ? out + lossCard(o) : out.slice(0, i) + lossCard(o) + out.slice(i); };
+  const asilDash = V.dash;
+  V.dash = () => { const h = asilDash(); const l = [];
+    DB.orgs.filter(o => o.status !== 'İptal').forEach(o => { const pl = orgPL(o); orgWarnings(o, pl).filter(w => w.k !== 'sayi').forEach(w => l.push(`<li><a class="btn lnk" data-act="orgOpen" data-id="${o.id}">${esc(o.code)}</a> ${esc(w.msg)}</li>`)); });
+    return (l.length ? `<div class="alert w" id="dashUyari"><b>Dikkat edilmesi gerekenler (${l.length}):</b><ul style="margin:6px 0 0 18px">${l.slice(0, 12).join('')}${l.length > 12 ? `<li>… ve ${l.length - 12} uyarı daha</li>` : ''}</ul></div>` : '') + h; };
+  const asilSet = V.set;
+  V.set = () => asilSet() + `<div class="card" id="marjKart"><h3>Uyarı eşiği</h3><div class="fg"><label class="fld"><span>Düşük kâr marjı uyarısı (%)</span><input type="number" min="0" max="99" step="any" id="lmIn" value="${lowMargin()}"></label></div><p class="hint">Organizasyon ve hızlı tekliflerde kâr marjı bu değerin altındaysa uyarı gösterilir.</p></div>`;
+  const asilSetAfter = V.set_after;
+  V.set_after = () => { if (asilSetAfter) asilSetAfter(); const i = $('#lmIn'); if (i) i.onchange = () => { DB.settings.lowMargin = num(i.value); save(); toast('Uyarı eşiği kaydedildi.'); }; };
+  // Hızlı teklif: düşük kâr uyarısı (zarar uyarısı motorda var)
+  const asilCalc = calcQuote;
+  calcQuote = function (q, c) { const r = asilCalc(q, c); if (r && r.ok && r.profit >= 0 && r.sale > 0 && r.margin < lowMargin()) r.warns.push(`Kâr marjı düşük: %${fmt(r.margin, 1)} (uyarı eşiği %${fmt(lowMargin(), 0)}).`); return r; };
 })();
 </script>
 </body>

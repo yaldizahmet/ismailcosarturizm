@@ -218,6 +218,66 @@ with sync_playwright() as p:
     pg.reload(); pg.wait_for_timeout(1200)
     snap2 = pg.evaluate("[DB.orgs[0].hotels.length, DB.costs.filter(c => c.stayKey).length, DB.passengers.length]")
     kontrol(snap == snap2, 'Sayfa yenilendikten sonra oteller, otel maliyetleri ve yolcular korunuyor', [snap, snap2])
+
+    # ================= V1.6 FINAL =================
+    pg.evaluate("go('org', {orgId: 'org1'})"); pg.wait_for_timeout(500)
+    body = pg.inner_text('body')
+    kontrol('V1.6 FINAL' in body and 'V1.4' not in body and 'V1.5' not in body, 'Sürüm ibareleri V1.6 FINAL (V1.4 / V1.5 ekranda yok)', re.findall(r'V1\.\d[^\n]{0,20}', body)[:5])
+    w = pg.inner_text('#orgUyari') if pg.locator('#orgUyari').count() else ''
+    kontrol('gerçekleşen maliyet girilmemiş' in w and 'Planlanan yolcu 57' in w and 'kayıtlı yolcu 56' in w, 'Organizasyonda eksik maliyet ve planlanan/kayıtlı yolcu uyarıları var', w[:300])
+    pg.evaluate("DB.settings.lowMargin = 60; render();"); pg.wait_for_timeout(300)
+    kontrol('Tahmini kâr marjı' in pg.inner_text('#orgUyari'), 'Kâr marjı eşiğin altındaysa düşük marj uyarısı çıkıyor', pg.inner_text('#orgUyari')[:300])
+    pg.evaluate("DB.settings.lowMargin = 10; render();")
+    kontrol(pg.locator('#kayipKart').count() == 1, 'Organizasyonda "Ücretsiz yolcu, personel ve kayıp kalemleri" bölümü var')
+    hc = pg.evaluate("(() => { const h = headCosts(byId('orgs','org1')); const L = lossReport(byId('orgs','org1')); return { free: Math.round(h.free), freeN: h.freeN, empty: L.emptyBeds, unused: L.unusedRooms }; })()")
+    kontrol(hc['freeN'] == 1 and hc['free'] > 0, 'Ücretsiz yolcunun gerçek maliyeti, kullandığı oda ve hizmetlerden hesaplanıyor', hc)
+    kontrol(hc['empty'] >= 1, 'Boş yatak oda dağılımından bulunuyor (kişisi eksik oda)', hc)
+    # Paket bazlı hizmet: vize yalnız 5 yıldızlı pakete
+    pg.evaluate("(() => { const c = byId('costs','vize'); c.unit = 0; c.pkg = '5 yıldızlı'; save(); })()")
+    L = pg.evaluate("costSyncList(byId('orgs','org1')).filter(x => x.c.id === 'vize').map(x => [x.to, x.note])")
+    kontrol(L and L[0][0] == 2 and '5 yıldızlı' in L[0][1], 'Pakete özel hizmet: vize adedi yalnız 5 yıldızlı paketin yolcularından (2)', L)
+    pk = pg.evaluate("(() => { const r = pkgProfit(byId('orgs','org1')); const x = r.list.find(x => x.pkg === '5 yıldızlı'); return [Math.round(x.dEst), Math.round(r.list.reduce((a, x) => a + x.est, 0)), Math.round(r.pl.est)]; })()")
+    kontrol(pk[0] >= 135 * 50 and pk[1] == pk[2], 'Pakete bağlanan hizmet o paketin doğrudan maliyeti; toplam yine organizasyon toplamına eşit', pk)
+    # Genel yönetim uyarıları
+    pg.evaluate("go('dash')"); pg.wait_for_timeout(400)
+    kontrol(pg.locator('#dashUyari').count() == 1 and 'OCAK-TEST' in pg.inner_text('#dashUyari'), 'Genel yönetimde eksik maliyet / düşük marj uyarı listesi var')
+    # Yetki: rol sunucudan, test rolü seçimi yok
+    pg.evaluate("go('set')"); pg.wait_for_timeout(300)
+    kontrol(pg.locator('#roleSel').count() == 0 and 'sunucudan gelir' in pg.inner_text('#rolKart') and pg.locator('#lmIn').count() == 1, 'Ayarlar: "Test rolü" seçimi kaldırıldı, rol sunucudan; düşük marj eşiği ayarlanabiliyor')
+    # Hızlı teklif: düşük kâr ve zarar uyarısı
+    qq = pg.evaluate("""(() => { const d = { ...newDraft(), ad: 2, ch: 0, inf: 0, useMk: false, useMd: false, pm: 'pp', svcs: [{ on: true, key: 'ucak', label: 'Uçak', basis: 'kisi', a: 1000, c: 0, i: 0, rate: 1, qty: 1, cur: 'USD' }] };
+      const low = calcQuote({ ...d, pv: 20 }, { name: 'Ekonomik' }); const ok = calcQuote({ ...d, pv: 300 }, { name: 'Ekonomik' }); const loss = calcQuote({ ...d, pm: 'manual', pv: 900 }, { name: 'Ekonomik' });
+      return [low.ok, low.warns.join(' | '), ok.warns.join(' | '), loss.warns.join(' | ')]; })()""")
+    kontrol(qq[0] and 'Kâr marjı düşük' in qq[1] and 'Kâr marjı düşük' not in qq[2] and 'zarar' in qq[3], 'Hızlı teklif: düşük kârlı teklifte ve zararda uyarı; normal kârda uyarı yok', qq)
+    # Müşteri çıktısında maliyet / kâr / tedarikçi yok; arşivdeki geçerlilik tarihi korunur
+    cq = pg.evaluate("""(() => { const d = { ...newDraft(), ad: 2, useMk: false, useMd: false, pm: 'pp', pv: 300, customer: 'Deneme Müşteri', svcs: [{ on: true, key: 'ucak', label: 'Uçak', basis: 'kisi', a: 1000, c: 0, i: 0, rate: 1, qty: 1, cur: 'USD' }] };
+      const r = calcQuote(d, d.cols[0]); const t = waText(d, 0, r, 'TK-X'); d._validUntil = '2027-02-01'; return [t, customerQuote(d, 0, r, 'TK-X').validUntil, r.sale]; })()""")
+    kontrol(not re.search(r'maliyet|kâr|tedarik|alış', cq[0], re.I) and ('2.600' in cq[0] or '2600' in cq[0]) and cq[2] == 2600, 'WhatsApp metninde maliyet, kâr, alış ve tedarikçi bilgisi yok; toplam satış tutarlı', cq[0][-300:])
+    kontrol(cq[1] == '2027-02-01', 'Arşivden gönderilen teklifte geçerlilik tarihi kaydedilen tarihtir (bugüne göre yeniden hesaplanmaz)', cq[1])
+    # PDF: gerçek logo, yazdırmada rozet / şerit / bildirim yok
+    css = pg.evaluate("[...document.styleSheets].map(s => { try { return [...s.cssRules].map(r => r.cssText).join(' '); } catch (e) { return ''; } }).join(' ')")
+    kontrol('#ufBulut' in css and '#ufTest' in css and '#toast' in css and 'print' in css, 'Yazdırmada kayıt rozeti, test şeridi, bildirimler ve düğmeler gizleniyor')
+    kontrol(pg.evaluate("printQuote.toString().includes('logo-ust.png')"), 'PDF teklifte şirketin gerçek logosu (logo-ust.png) kullanılıyor')
+    # Excel: tutarlar sayı hücresi
+    import zipfile, io
+    pg.evaluate("go('org', {orgId: 'org1'})"); pg.wait_for_timeout(300)
+    pg.locator('[data-act="konRep"]').click(); pg.wait_for_timeout(300)
+    with pg.expect_download() as dl:
+        pg.locator('#modalRoot [data-act="konRepDl"][data-id="hcost"]').click()
+    z = zipfile.ZipFile(dl.value.path()); xml = z.read([n for n in z.namelist() if 'worksheets/sheet' in n][0]).decode()
+    sayi = len(re.findall(r'<c r="[A-Z]+\d+"[^>]*><v>', xml)); metin_tutar = len(re.findall(r't="inlineStr"><is><t>[\d.,]+</t>', xml))
+    kontrol(sayi > 10 and metin_tutar == 0, 'Excel raporunda tutarlar hesaplanabilir sayı hücresi (metin değil)', [sayi, metin_tutar])
+    pg.locator('#modalRoot .ovl:last-child button', has_text='Kapat').click()
+    # Toplu silme koruması: onaysız toplu silme sunucuda reddedilir; onaylı işlem geçer
+    pg.evaluate("(() => { DB.passengers = DB.passengers.filter(p => p.orgId !== 'org1'); save(); })()"); pg.wait_for_timeout(900)
+    kontrol('Kayıt durduruldu' in pg.inner_text('#modalRoot') and 'toplu-red:passengers' in json.dumps(pg.evaluate('JSON.parse(localStorage.getItem("__sunucu")).cagri')), 'Onaysız toplu silme (bütün yolcular) sunucuda reddediliyor, veriler değişmiyor')
+    pg.reload(); pg.wait_for_timeout(1200)
+    kontrol(pg.evaluate("DB.passengers.filter(p => p.orgId === 'org1').length") >= 55, 'Yenileyince yolcular yerinde', pg.evaluate("DB.passengers.length"))
+    pg.evaluate("go('org', {orgId: 'org1'})"); pg.wait_for_timeout(300)
+    pg.evaluate("ACT.orgDel('org1')"); pg.wait_for_timeout(300)
+    btn = pg.locator('#modalRoot .ovl:last-child .mf button').first
+    btn.click(); pg.wait_for_timeout(900)
+    kontrol(pg.evaluate("DB.orgs.length") == 0 and pg.evaluate('JSON.parse(localStorage.getItem("__sunucu")).belge.veri.orgs.length') == 0, 'Onaylı "Organizasyonu sil" işlemi (toplu silme onayıyla) kaydediliyor', pg.evaluate('JSON.parse(localStorage.getItem("__sunucu")).cagri.slice(-3)'))
     kontrol(not errs, 'Sayfa hatası yok', errs)
     b.close()
 

@@ -28,17 +28,18 @@ costSyncList = function (o) {
   return DB.costs.filter(x => x.orgId === o.id && T[x.per] !== undefined && !x.stayKey).map(x => {
     const used = num(x.qty) > 0 || num(x.est) > 0 || num(x.unit) > 0; if (!used) return null;
     const excl = new Set(x.excl || []);
+    const inPkg = p => !x.pkg || paxPkg(o, p) === x.pkg;
     let to = T[x.per], dTo = num(x.days), note = '';
     if (reg && (x.per === 'mk' || x.per === 'md')) {
-      const cp = cityPeople(o, x.per === 'mk' ? 'Mekke' : 'Medine'), list = cp.list.filter(p => !excl.has(p.id));
+      const cp = cityPeople(o, x.per === 'mk' ? 'Mekke' : 'Medine'), list = cp.list.filter(p => !excl.has(p.id) && inPkg(p));
       if (cp.pn && (CALC[x.calc] || {}).f === 3) { to = sum(list, p => cp.pn[p.id]); dTo = 1; note = 'Konaklama süreleri farklı: adet = kişi-gece'; }
       else { to = list.length; if ((CALC[x.calc] || {}).f === 3 && cp.nights) dTo = cp.nights; }
-    } else if (reg && PER_PAX[x.per]) to = ps.filter(p => PER_PAX[x.per](p) && !excl.has(p.id)).length;
+    } else if (reg && PER_PAX[x.per]) to = ps.filter(p => PER_PAX[x.per](p) && !excl.has(p.id) && inPkg(p)).length;
     if (!dTo && (CALC[x.calc] || {}).f === 3) dTo = x.per === 'mk' ? num(o.mkN) : x.per === 'md' ? num(o.mdN) : x.per === 'staffdays' ? tripDays : 0;
     const protect = x.locked ? 'Kesin' : x.qtyFixed ? 'Adet elle sabitlendi' : num(x.unit) > 0 ? 'Gerçek maliyet girilmiş' : '';
     if (!protect && num(x.qty) === to && num(x.days) === dTo) return null;
     if (protect && num(x.qty) === to) return null;
-    return { c: x, from: num(x.qty), to, dFrom: num(x.days), dTo, protect, note, excl: excl.size };
+    return { c: x, from: num(x.qty), to, dFrom: num(x.days), dTo, protect, note: [note, x.pkg ? 'Yalnız ' + x.pkg + ' paketi' : ''].filter(Boolean).join(' · '), excl: excl.size };
   }).filter(Boolean);
 };
 ACT.costSync = id => {
@@ -57,12 +58,15 @@ ACT.costScope = id => {
   const c = byId('costs', id), o = byId('orgs', c.orgId);
   const ps = DB.passengers.filter(p => p.orgId === o.id && !isCancel(p) && (!PER_PAX[c.per] || PER_PAX[c.per](p)));
   const ex = new Set(c.excl || []);
-  const m = openModal(`Kapsam – ${esc(c.name)}`, `<p class="hint">İşareti kaldırılan yolcular bu hizmetin adedine sayılmaz (ör. hızlı tren kullanmayan, vizesi önceden olan). <b id="scSay"></b> yolcu dahil.</p>
+  const pkgs = [...new Set([...orgHotels(o).map(h => h.pkg), ...ps.map(p => paxPkg(o, p))].filter(Boolean))];
+  const m = openModal(`Kapsam – ${esc(c.name)}`, `<div class="fg"><label class="fld"><span>Bu hizmet hangi paket için?</span><select id="scPkg"><option value="">Tüm paketler (ortak)</option>${pkgs.map(k => `<option ${c.pkg === k ? 'selected' : ''}>${esc(k)}</option>`).join('')}</select></label></div>
+    <p class="hint">Paket seçilirse kalem o paketin doğrudan maliyeti olur ve adet yalnız o paketin yolcularından hesaplanır. İşareti kaldırılan yolcular hizmetin adedine sayılmaz (ör. hızlı tren kullanmayan, vizesi önceden olan). <b id="scSay"></b> yolcu dahil.</p>
     <div class="row" style="margin-bottom:6px"><label class="fld chk"><input type="checkbox" id="scAll"> Tümü</label></div>
-    <div class="tw" style="max-height:50vh"><table class="t"><tbody>${ps.map(p => `<tr><td><input type="checkbox" data-sc="${p.id}" ${ex.has(p.id) ? '' : 'checked'}></td><td>${esc(p.name)}</td><td>${lab(PAX_TYPES, p.type)}</td><td>${lab(AGE, p.age || 'adult')}</td><td>${esc(p.group || '')}</td></tr>`).join('')}</tbody></table></div>`,
-  [{ t: 'Kaydet', fn: mm => { const out = $$('[data-sc]', mm).filter(x => !x.checked).map(x => x.dataset.sc); c.excl = out.length ? out : undefined; save(); closeModal(mm); toast(`${out.length} yolcu kapsam dışı. Adetleri güncellemek için "Adetleri yolcu sayısına göre güncelle"yi tekrar açın.`); const ov = [...document.querySelectorAll('#modalRoot .ovl')]; if (ov.length) ov.forEach(x => x.remove()); render(); } }], true);
+    <div class="tw" style="max-height:50vh"><table class="t"><tbody>${ps.map(p => `<tr data-pk="${esc(paxPkg(o, p))}"><td><input type="checkbox" data-sc="${p.id}" ${ex.has(p.id) ? '' : 'checked'}></td><td>${esc(p.name)}</td><td>${esc(paxPkg(o, p))}</td><td>${lab(PAX_TYPES, p.type)}</td><td>${lab(AGE, p.age || 'adult')}</td><td>${esc(p.group || '')}</td></tr>`).join('')}</tbody></table></div>`,
+  [{ t: 'Kaydet', fn: mm => { const out = $$('[data-sc]', mm).filter(x => !x.checked).map(x => x.dataset.sc); c.excl = out.length ? out : undefined; c.pkg = $('#scPkg', mm).value || undefined; save(); closeModal(mm); toast(`${out.length} yolcu kapsam dışı. Adetleri güncellemek için "Adetleri yolcu sayısına göre güncelle"yi tekrar açın.`); const ov = [...document.querySelectorAll('#modalRoot .ovl')]; if (ov.length) ov.forEach(x => x.remove()); render(); } }], true);
   const say = () => { $('#scSay', m).textContent = $$('[data-sc]', m).filter(x => x.checked).length; };
-  m.addEventListener('change', e => { if (e.target.id === 'scAll') $$('[data-sc]', m).forEach(x => { x.checked = e.target.checked; }); say(); }); say();
+  const pf = () => { const v = $('#scPkg', m).value; $$('tr[data-pk]', m).forEach(tr => { tr.style.display = !v || tr.dataset.pk === v ? '' : 'none'; }); };
+  m.addEventListener('change', e => { if (e.target.id === 'scAll') $$('[data-sc]', m).forEach(x => { x.checked = e.target.checked; }); if (e.target.id === 'scPkg') pf(); say(); }); pf(); say();
 };
 
 /* ---------- 8. Toplu düzenleme filtreleri, paket ve oda tipine göre satış fiyatı ---------- */

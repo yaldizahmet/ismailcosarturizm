@@ -108,7 +108,7 @@ function customerQuote(d,ci,r,no){
  const exc=[...(!d.useMk?['Mekke oteli']:[]),...(!d.useMd?['Medine oteli']:[]),...d.svcs.filter(s=>!s.on).map(s=>s.label),'Kişisel harcamalar'];
  const prices=Object.keys(r.roomSale).map(k=>[`${['','Tek','İki','Üç','Dört','Beş'][k]} kişilik odada (kişi başı)`,r.roomSale[k]]);
  if(r.C)prices.push(['Çocuk (kişi başı)',r.chSale]);if(r.I)prices.push(['Bebek (kişi başı)',r.infSale]);
- return{company:DB.settings.companies[0]||'İsmail Coşar Turizm',customer:d.customer,phone:d.phone,no,dep,ret,N,cat:c.name,hotels,inc,exc,prices,total:r.sale,A:r.A,C:r.C,I:r.I,validUntil:addDays(today(),num(d.valid)||7)};
+ return{company:DB.settings.companies[0]||'İsmail Coşar Turizm',customer:d.customer,phone:d.phone,no,dep,ret,N,cat:c.name,hotels,inc,exc,prices,total:r.sale,A:r.A,C:r.C,I:r.I,validUntil:d._validUntil||addDays(today(),num(d.valid)||7)};
 }
 function waText(d,ci,r,no){
  const o=customerQuote(d,ci,r,no);const L=[];

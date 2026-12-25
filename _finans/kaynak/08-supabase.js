@@ -46,6 +46,8 @@
     const kopya = JSON.parse(JSON.stringify(db));
     const yeni = (kopya.audit || []).filter(a => a && a.id && !gonderilen.has(a.id));
     delete kopya.audit;
+    const toplu = !!window.__ufToplu;
+    if (toplu) kopya._onay = 'toplu';   // kullanıcının onayladığı toplu silme / geri yükleme (sunucu ayrıca yönetici rolünü kontrol eder)
     const metin = JSON.stringify(kopya);
     if (metin === sonGiden && !yeni.length) { calisiyor = false; if (bekleyen) gonder(); return; }
     rozet('Kaydediliyor…');
@@ -54,6 +56,7 @@
       if (error) throw error;
       surum = data;
       sonGiden = metin;
+      if (toplu) window.__ufToplu = false;
       yeni.forEach(a => gonderilen.add(a.id));
       rozet('Kaydedildi ✓', 'ok');
     } catch (e) {
@@ -62,6 +65,11 @@
         durdu = true;
         rozet('Kaydedilmedi: başka yerde değişiklik var', 'hata');
         openModal('Kayıt durduruldu', '<p>' + esc(m) + '</p><p class="hint">Son değişikliğiniz kaydedilmedi. Sayfayı yenileyip tekrar yapın.</p>',
+          [{ t: 'Sayfayı yenile', cls: 'red', fn: () => location.reload() }]);
+      } else if (e && e.code === 'P0010') {
+        durdu = true;
+        rozet('Kaydedilmedi: toplu silme', 'hata');
+        openModal('Kayıt durduruldu', '<p>' + esc(m) + '</p><p class="hint">Çok sayıda kaydı birden silen değişiklikler yalnız "Tüm verileri sil", "Yedekten geri yükle", "Organizasyonu sil" gibi onaylı işlemlerle yapılabilir. Verileriniz sunucuda değişmedi.</p>',
           [{ t: 'Sayfayı yenile', cls: 'red', fn: () => location.reload() }]);
       } else if (e && e.code === '42501') {
         durdu = true;
@@ -108,8 +116,10 @@
     }
     if (belge) { ilkVeri = belge.veri; surum = belge.surum; sonGiden = JSON.stringify(belge.veri); ilkVeri.audit = gecmis; }
 
+    const { data: rol } = await SB.rpc('finans_rolum');
     Store.setAdapter(Adaptor);
-    Auth.user = { id: session.user.id, name: session.user.email, role: 'yonetici' };
+    Auth.user = { id: session.user.id, name: session.user.email, role: (rol && ROLES[rol]) ? rol : 'yonetici' };
+    Auth.sunucuRolu = true;   // rol sunucudan gelir; arayüzde değiştirilemez
     window.__ufInit();
 
     // İki şirketin ayrımı: Begül Turizm şirket listesinde olsun
@@ -133,7 +143,7 @@
     s.id = 'ufTest';
     s.style.cssText = 'position:sticky;top:0;z-index:80;background:#b3261e;color:#fff;padding:8px 14px;font-size:13px;display:flex;gap:12px;align-items:center;flex-wrap:wrap';
     const t = document.createElement('span');
-    t.innerHTML = '<b>TEST ORTAMI (V1.5)</b> – Burada yapılan değişiklikler canlı finans verisini etkilemez.';
+    t.innerHTML = '<b>TEST ORTAMI (V1.6 FINAL)</b> – Burada yapılan değişiklikler canlı finans verisini etkilemez.';
     const b = document.createElement('button');
     b.className = 'btn sm'; b.id = 'ufTestKopya'; b.textContent = 'Canlı verilerden yeniden kopyala';
     b.onclick = () => openModal('Test verisini yenile', '<p>Test ortamındaki bütün değişiklikler silinir, canlı finans verisinin güncel hâli kopyalanır. Canlı veri değişmez.</p>',

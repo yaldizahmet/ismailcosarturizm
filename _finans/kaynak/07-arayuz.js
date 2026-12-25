@@ -69,7 +69,7 @@ function pickFile(accept,cb){const f=$('#fileIn');f.value='';f.accept=accept;f.o
 
 function printQuote(d,ci,r,no){
  const o=customerQuote(d,ci,r,no);
- const html=`<div class="pq"><div class="pqh"><div class="logo">İC</div><div><h1>${esc(o.company)}</h1><div>Umre Fiyat Teklifi${no?' · '+esc(no):''}</div></div><div class="pqd">Teklif tarihi: ${fdate(today())}<br>Geçerlilik: ${fdate(o.validUntil)}</div></div>
+ const html=`<div class="pq"><div class="pqh"><img class="pqlogo" src="logo-ust.png" alt="İsmail Coşar Turizm"><div><h1>${esc(o.company)}</h1><div>Umre Fiyat Teklifi${no?' · '+esc(no):''}</div></div><div class="pqd">Teklif tarihi: ${fdate(today())}<br>Geçerlilik: ${fdate(o.validUntil)}</div></div>
  <table class="pqt"><tr><th>Müşteri</th><td>${esc(o.customer||'')}${o.phone?' · '+esc(o.phone):''}</td></tr><tr><th>Seyahat tarihleri</th><td>${o.dep?fdate(o.dep)+' – '+fdate(o.ret):'Belirlenecek'} (${o.N} gece)</td></tr><tr><th>Paket</th><td>${esc(o.cat)}</td></tr><tr><th>Kişi sayısı</th><td>${o.A} yetişkin${o.C?', '+o.C+' çocuk':''}${o.I?', '+o.I+' bebek':''}</td></tr></table>
  <h2>Otel bilgileri</h2><table class="pqt"><tr><th>Şehir</th><th>Otel</th><th>Harem'e mesafe</th><th>Yemek</th><th>Gece</th></tr>${o.hotels.map(h=>`<tr><td>${h.city}</td><td>${esc(h.name)}</td><td>${esc(h.distance)}</td><td>${esc(h.meal)}</td><td>${h.n}</td></tr>`).join('')}</table>
  <h2>Fiyatlar</h2><table class="pqt">${o.prices.map(([l,v])=>`<tr><td>${l}</td><td class="r">${fmt(v,0)} USD</td></tr>`).join('')}<tr class="tot"><td>Toplam satış fiyatı</td><td class="r">${fmt(o.total,0)} USD</td></tr></table>
@@ -820,8 +820,8 @@ V.qarch_after=()=>{$$('[data-qst]').forEach(s=>s.onchange=()=>{const q=byId('quo
 ACT.qNew=()=>{ST.qDraft=newDraft();go('quote')};
 ACT.qOpen=id=>{const q=byId('quotes',id);ST.qDraft={...migrateDraft(JSON.parse(JSON.stringify(q.input))),id:q.id,no:q.no};go('quote')};
 ACT.qCopy=id=>{const q=byId('quotes',id);ST.qDraft=migrateDraft(JSON.parse(JSON.stringify(q.input)));toast('Teklif kopyalandı; kaydettiğinizde yeni numara alır.');go('quote')};
-ACT.qArWa=id=>{const q=byId('quotes',id);const d=migrateDraft(JSON.parse(JSON.stringify(q.input)));const r=q.results[q.cat]||calcQuote(d,d.cols[q.cat]);showWa(waText(d,q.cat,r,q.no),()=>printQuote(d,q.cat,r,q.no))};
-ACT.qArPdf=id=>{const q=byId('quotes',id);const d=migrateDraft(JSON.parse(JSON.stringify(q.input)));const r=q.results[q.cat]||calcQuote(d,d.cols[q.cat]);printQuote(d,q.cat,r,q.no)};
+ACT.qArWa=id=>{const q=byId('quotes',id);const d=migrateDraft(JSON.parse(JSON.stringify(q.input)));d._validUntil=q.validUntil;const r=q.results[q.cat]||calcQuote(d,d.cols[q.cat]);showWa(waText(d,q.cat,r,q.no),()=>printQuote(d,q.cat,r,q.no))};
+ACT.qArPdf=id=>{const q=byId('quotes',id);const d=migrateDraft(JSON.parse(JSON.stringify(q.input)));d._validUntil=q.validUntil;const r=q.results[q.cat]||calcQuote(d,d.cols[q.cat]);printQuote(d,q.cat,r,q.no)};
 ACT.qDel=id=>confirmBox('Teklif silinsin mi?',()=>{DB.quotes=DB.quotes.filter(q=>q.id!==id);save();render()},'Sil');
 ACT.qConv=id=>{
  const q=byId('quotes',id);const d=migrateDraft(JSON.parse(JSON.stringify(q.input))),c=d.cols[q.cat],r=q.results[q.cat];
@@ -901,7 +901,7 @@ V.set=()=>{const s=DB.settings;const nDemo=['orgs','passengers','collections','v
  <div class="card"><h3>Veri yönetimi</h3><p class="hint">Veriler bu tarayıcıda yerel olarak saklanır (localStorage). Düzenli olarak JSON yedeği alın. Farklı bilgisayar/tarayıcıda veriler görünmez.</p>
  <div class="row"><button class="btn" data-act="backup">JSON yedek indir</button><button class="btn ghost" data-act="restore">JSON yedekten geri yükle</button><button class="btn ghost" data-act="demoLoad">Demo verilerini yükle</button><button class="btn red" data-act="demoClear">Demo verilerini temizle (${nDemo})</button><button class="btn red" data-act="wipe">Tüm verileri sil – boş başla</button></div>
  <p class="hint" style="margin-top:10px">Kayıt sayıları: ${['orgs','passengers','collections','costs','vendors','payments','accounts','hotels','services','quotes'].map(k=>`${k}: ${DB[k].length}`).join(' · ')}</p></div>
- <div class="card"><h3>Hakkında</h3><p class="hint">İsmail Coşar Turizm – Umre Finans, Maliyet ve Teklif Yönetim Sistemi · V1.4 · Veri şeması ${DB.meta.schema}${DB.meta.migratedFrom?' (V'+DB.meta.migratedFrom+' verisinden aktarıldı)':''}. Ana hesap para birimi USD. Tarih formatı GG.AA.YYYY.</p></div>`};
+ <div class="card"><h3>Hakkında</h3><p class="hint">İsmail Coşar Turizm – Umre Finans, Maliyet ve Teklif Yönetim Sistemi · V1.6 FINAL · Veri şeması ${DB.meta.schema}${DB.meta.migratedFrom?' (V'+DB.meta.migratedFrom+' verisinden aktarıldı)':''}. Ana hesap para birimi USD. Tarih formatı GG.AA.YYYY.</p></div>`};
 ACT.setRates=()=>{const e=[];$$('[data-rate]').forEach(i=>{const n=num(i.value);if(!(n>0))e.push(i.dataset.rate)});if(e.length){toast('Geçersiz kur: '+e.join(', ')+' (sıfırdan büyük olmalı)',true);return}$$('[data-rate]').forEach(i=>DB.settings.rates[i.dataset.rate]=num(i.value));save();render();toast('Kurlar kaydedildi. Eski işlemler etkilenmedi.')};
 ACT.setGen=()=>{const c=$('#setComp').value.split('\n').map(x=>x.trim()).filter(Boolean);if(!c.length){toast('En az bir şirket giriniz.',true);return}DB.settings.companies=c;DB.settings.quoteValidity=Math.max(1,num($('#setVal').value));DB.settings.rounding=num($('#setRnd').value);save();toast('Ayarlar kaydedildi.')};
 ACT.backup=()=>{saveNow();download(`umre-finans-yedek-${today()}.json`,JSON.stringify(DB,null,1),'application/json');toast('Yedek indirildi.')};
@@ -1536,7 +1536,7 @@ function init(){
  $('#mobOvl').onclick=()=>{$('#side').classList.remove('open');$('#mobOvl').classList.remove('on')};
  ['input','change'].forEach(ev=>$('#view').addEventListener(ev,e=>{if(ST.view==='quote')qHandler(e)}));
  render();
- if(first){openModal('Hoş geldiniz – Umre Finans V1.4',`<p>Nasıl başlamak istersiniz?</p><p class="hint">Demo veriler tamamen kurgusaldır ve <span class="demo">DEMO</span> olarak işaretlidir. Daha sonra Ayarlar ekranından tek tıkla temizlenebilir.</p>`,
+ if(first){openModal('Hoş geldiniz – Umre Finans V1.6 FINAL',`<p>Nasıl başlamak istersiniz?</p><p class="hint">Demo veriler tamamen kurgusaldır ve <span class="demo">DEMO</span> olarak işaretlidir. Daha sonra Ayarlar ekranından tek tıkla temizlenebilir.</p>`,
   [{t:'Demo verilerle başla',cls:'red',fn:o=>{seedDemo();saveNow();closeModal(o);render()}},{t:'Boş veriyle başla',fn:o=>{saveNow();closeModal(o);render()}}])}
  else saveNow();
 }
