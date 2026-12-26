@@ -1,0 +1,5 @@
+# Site GitHub Pages'ten yayınlanıyor (ismailcosarturizm.com.tr). Netlify'daki eski kopya her değişiklikte
+# boşuna yeniden yayınlanıp kredi harcıyordu; bu ayar Netlify'ın derlemesini her seferinde atlatır.
+# Netlify'ı yeniden kullanmak istersen bu dosyayı silmen yeterli.
+[build]
+  ignore = "exit 0"
