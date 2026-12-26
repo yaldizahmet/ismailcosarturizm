@@ -58,6 +58,28 @@ body.rol-rehber .yonetici{display:none!important}
 .badge{font-size:11px;padding:3px 8px;border-radius:50px;font-weight:600}
 .badge-green{background:#e8f5e9;color:#2e7d32}
 .badge-red{background:#ffebee;color:#c62828}
+.badge-mavi{background:#e8eef9;color:#1e3a6e}
+.badge-gri{background:#eef0f3;color:#5d6b82}
+.btn-hafif{background:#fff;color:#0B1F3A;border:1.5px solid #dfe3ea}
+.btn-hafif:hover{background:#f3f5f9}
+.btn-sil-hafif{background:#fff;color:#c62828;border:1.5px solid #f3c2c2}
+.btn-wa{background:#25D366;color:#fff;text-decoration:none;display:inline-flex;align-items:center;justify-content:center;text-align:center}
+.kafile-item{align-items:flex-start}
+.kafile-ust{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:2px}
+.kafile-ust h4{margin:0}
+.kafile-alt{margin-top:2px}
+.kafile-aksiyon{display:flex;flex-direction:column;gap:8px;min-width:280px}
+.kafile-ana{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.kafile-ikincil{display:flex;flex-wrap:wrap;gap:6px}
+.kafile-ikincil .btn{padding:6px 12px;font-size:12.5px;font-weight:600;display:inline-flex;align-items:center;justify-content:center}
+.kod-yazi{letter-spacing:1px;white-space:nowrap}
+.giris-ozet{display:flex;align-items:center;gap:10px;margin-top:8px;border:1px solid #e3e6ee;background:#fff;border-radius:8px;padding:7px 10px;cursor:pointer;font:inherit;font-size:12.5px;color:#333;text-align:left;width:100%;max-width:460px}
+.giris-cubuk{flex:1;height:6px;background:#e3e6ee;border-radius:3px;overflow:hidden}
+.giris-cubuk span{display:block;height:100%;background:#1a7f37}
+.giris-kimler{color:#1e3a6e;font-weight:600;white-space:nowrap}
+.bilgi-kutu{font-size:13px;color:#555;line-height:1.6;padding:12px 16px}
+.bilgi-kutu summary{cursor:pointer;color:#1e3a6e;font-weight:600}
+.bilgi-kutu p{margin-top:8px}
 .fiyat-tablo{width:100%;border-collapse:collapse;font-size:13px;margin-bottom:10px}
 .fiyat-tablo th,.fiyat-tablo td{padding:8px 12px;border:1px solid #eee;text-align:left}
 .katilimci-tablo td,.katilimci-tablo th,.musteri-tablo td,.onizleme-tablo td{white-space:nowrap}
@@ -101,6 +123,10 @@ body.rol-rehber .yonetici{display:none!important}
   .tur-item{flex-direction:column;align-items:stretch}
   .tur-item-actions{flex-wrap:wrap}
   .tur-item-actions .btn{flex:1 1 auto;min-height:40px}
+  .kafile-aksiyon{min-width:0}
+  .kafile-ikincil{display:grid;grid-template-columns:1fr 1fr}
+  .kafile-ikincil .btn{min-height:38px;font-size:13.5px;border-radius:10px}
+  .kafile-ana .btn{min-height:46px;font-size:14px;line-height:1.25;padding:8px 10px}
   .prog-satir[style]{grid-template-columns:1fr 1fr!important;padding:10px;border:1px solid #eee;border-radius:8px}
   .prog-satir .p_baslik,.prog-satir .p_yer,.prog-satir .p_konum,.prog-satir .btn{grid-column:1/-1;min-height:40px}
   .prog-satir .btn-red{background:#fff;color:#c62828;border:1.5px solid #f3c2c2}
@@ -399,19 +425,21 @@ async function renderTurlar() {
   el.innerHTML = '<div class="header"><h2>📋 Tur Listesi (' + data.length + ' tur)</h2><button class="btn btn-gold" id="yeniTurBtn" onclick="sekmeAc(\'ekle\')">➕ Yeni Tur</button></div>' +
     '<div class="card"><div class="tur-list">' +
     data.map(t => `
-      <div class="tur-item">
-        <div class="tur-item-info">
-          <h4>${t.icon} ${t.baslik}</h4>
-          <p>${katMap[t.kategori]||t.kategori} · ${t.tarih}${t.donus_tarihi?' → '+t.donus_tarihi:''} · ${t.fiyat} ${t.para_birimi}</p>
-          <p style="font-size:11px;color:#999;margin-top:2px">ID: ${t.id}</p>
+      <div class="tur-item tur-kart">
+        <div class="tur-item-info" style="flex:1;min-width:0">
+          <div class="kafile-ust"><h4>${t.icon} ${esc(t.baslik)}</h4><span class="badge ${t.aktif?'badge-green':'badge-red'}">${t.aktif?'Aktif':'Pasif'}</span>${t.kontenjan==='dolu'?'<span class="badge badge-gri">Dolu</span>':t.kontenjan==='az'?'<span class="badge badge-mavi">Az kaldı</span>':''}</div>
+          <p>${katMap[t.kategori]||esc(t.kategori)} · ${esc(turTarihYaz(t.tarih))}${t.donus_tarihi?' → '+esc(turTarihYaz(t.donus_tarihi)):''}${t.fiyat?' · '+esc(t.fiyat)+' '+esc(t.para_birimi||''):''}</p>
+          <p style="font-size:11px;color:#999;margin-top:2px">ID: ${esc(t.id)}</p>
         </div>
-        <div class="tur-item-actions">
-          <span class="badge ${t.aktif?'badge-green':'badge-red'}">${t.aktif?'Aktif':'Pasif'}</span>
-          <a class="btn btn-navy" href="tur-detay.html?id=${t.id}" target="_blank" style="text-decoration:none">Detay</a>
-          <button class="btn btn-navy" onclick="turDuzenle('${t.id}')">Düzenle</button>
-          <button class="btn btn-gold" onclick="turKopyala('${t.id}')" title="Bu turun bilgileriyle yeni bir tur oluşturur">📄 Kopyala</button>
-          <button class="btn tur-duyur-btn" style="background:#25D366;color:#fff" onclick="turDuyur('${t.id}')" title="Bu turu eski müşterilere WhatsApp ile duyurur">📣 Duyur</button>
-          <button class="btn btn-red" onclick="turSil('${t.id}')">Sil</button>
+        <div class="kafile-aksiyon">
+          <div class="kafile-ana">
+            <button class="btn btn-navy" onclick="turDuzenle('${t.id}')">Düzenle</button>
+            <button class="btn btn-wa tur-duyur-btn" onclick="turDuyur('${t.id}')" title="Bu turu eski müşterilere WhatsApp ile duyurur">📣 Duyur</button>
+          </div>
+          <div class="kafile-ikincil">
+            <a class="btn btn-hafif" href="tur-detay.html?id=${t.id}" target="_blank" style="text-decoration:none">Sitede gör</a>
+            <button class="btn btn-hafif" onclick="turKopyala('${t.id}')" title="Bu turun bilgileriyle yeni bir tur oluşturur">📄 Kopyala</button>
+          </div>
         </div>
       </div>`).join('') +
     '</div></div>';
@@ -574,6 +602,7 @@ async function turDuzenle(id) {
       <div style="display:flex;gap:10px;margin-top:16px">
         <button class="btn btn-gold" onclick="turKaydet('${id}')">💾 Kaydet</button>
         <button class="btn btn-navy" onclick="renderTurlar()">İptal</button>
+        <button class="btn btn-sil-hafif" id="turSilBtn" style="margin-left:auto" onclick="turSil('${id}')">🗑️ Turu sil</button>
       </div>
     </div>`;
 }
@@ -835,27 +864,42 @@ async function renderKafileler() {
     return;
   }
   let html = '<div class="header"><h2>🧳 Gruplar</h2><div style="display:flex;gap:8px;flex-wrap:wrap">' + ((data || []).some(k => k.yarisma_konusu) ? '<button class="btn btn-navy" id="skorbordBtn" onclick="kafileYarisma()">🏆 Yarışma skorbordu</button>' : '') + '<button class="btn btn-gold" onclick="kafileYeni()">➕ Yeni Grup</button></div></div>';
-  html += '<div class="card" style="font-size:13px;color:#555;line-height:1.6">Misafirlerimiz <b>' + KAFILE_URL + '</b> adresinden grup koduyla girer. “Misafirlere linki gönder” düğmesi bağlantıyı WhatsApp’ta hazırlar; grubun WhatsApp grubuna gönderin. Pasif gruplar uygulamada görünmez.</div>';
+  html += '<details class="card bilgi-kutu"><summary>ℹ️ Misafirler uygulamaya nasıl girer?</summary><p>Misafirlerimiz <b>' + KAFILE_URL + '</b> adresinden grup koduyla girer. “Misafirlere linki gönder” düğmesi bağlantıyı WhatsApp’ta hazırlar; grubun WhatsApp grubuna gönderin. Pasif gruplar uygulamada görünmez.</p></details>';
   html += '<div class="card"><div class="tur-list">';
   if (!data || !data.length) html += '<p style="color:#666;font-size:14px">Henüz grup yok. “Yeni Grup” ile ekleyin.</p>';
-  html += (data || []).map(k => `
+  const bugunK = (() => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); })();
+  const gunFarki = (a, b) => Math.round((Date.parse(b + 'T12:00:00Z') - Date.parse(a + 'T12:00:00Z')) / 86400000);
+  // Sade kart: üstte ad + durum, altında kısa bilgi ve giriş çubuğu; en sık iki iş büyük, diğerleri küçük düğme. Silme, Düzenle ekranında.
+  const kafileDurum = k => {
+    if (!k.aktif) return ['Pasif', 'badge-red'];
+    if (!k.baslangic) return ['Aktif', 'badge-green'];
+    if (k.bitis && k.bitis < bugunK) return ['Bitti', 'badge-gri'];
+    const kalan = gunFarki(bugunK, k.baslangic);
+    if (kalan > 0) return [kalan + ' gün kaldı', 'badge-mavi'];
+    const top = k.bitis ? gunFarki(k.baslangic, k.bitis) + 1 : 0, gun = gunFarki(k.baslangic, bugunK) + 1;
+    return ['Yolda' + (top ? ' · ' + Math.min(gun, top) + '/' + top + '. gün' : ''), 'badge-green'];
+  };
+  html += (data || []).map(k => { const d = kafileDurum(k), g = girisSay[k.id], an = anketOzet[k.id]; return `
     <div class="tur-item kafile-item">
-      <div class="tur-item-info">
-        <h4>${esc(k.ad)}</h4>
-        <p>${TUR_TURLERI[k.tur_turu] || 'Umre'} · Kod: <b style="letter-spacing:1px">${esc(k.kod)}</b> · ${kafileTarih(k.baslangic)} – ${kafileTarih(k.bitis)} · Program: ${(k.program || []).length} satır ·${k.inis_sehri || k.donus_sehri ? ` ✈️ İniş: ${esc(k.inis_sehri || '—')} · Dönüş: ${esc(k.donus_sehri || '—')} ·` : ''} 🔔 <span class="abone-sayisi">${aboneSay[k.id] || 0}</span> telefonda bildirim açık · <span class="grup-rehber">🧭 ${grupRehber(k.id).length ? 'Rehber: ' + esc(grupRehber(k.id).join(', ')) : '<span style="color:#c62828">rehber hesabı atanmadı</span>'}</span></p>
+      <div class="tur-item-info" style="flex:1;min-width:0">
+        <div class="kafile-ust"><h4>${esc(k.ad)}</h4><span class="badge ${d[1]}">${d[0]}</span></div>
+        <p>${TUR_TURLERI[k.tur_turu] || 'Umre'} · ${kafileTarih(k.baslangic)} – ${kafileTarih(k.bitis)} · Kod: <b class="kod-yazi">${esc(k.kod)}</b></p>
+        <p class="kafile-alt">👥 ${katSay[k.id] || 0} kişi · 🔔 <span class="abone-sayisi" title="Bildirimi açık telefon">${aboneSay[k.id] || 0}</span> · <span class="grup-rehber">🧭 ${grupRehber(k.id).length ? 'Rehber: ' + esc(grupRehber(k.id).join(', ')) : '<span style="color:#c62828">rehber hesabı atanmadı</span>'}</span></p>
+        ${g && k.aktif ? `<button class="giris-ozet" onclick="girisleriAc('${k.id}')" title="Kişisel linkiyle ya da kullanıcı adıyla uygulamayı açanlar. Kimlerin girdiğini görmek için dokunun."><span>👤 <b class="giris-sayisi">${g.giren}</b> / ${g.n} kişi uygulamaya girdi</span><span class="giris-cubuk"><span style="width:${Math.round(100 * g.giren / g.n)}%"></span></span><span class="giris-kimler">Kimler? →</span></button>` : ''}
       </div>
-      <div class="tur-item-actions" style="flex-wrap:wrap">
-        <span class="badge ${k.aktif ? 'badge-green' : 'badge-red'}" style="align-self:center">${k.aktif ? 'Aktif' : 'Pasif'}</span>
-        <button class="btn btn-navy" onclick="kafileDuzenle('${k.id}')">Düzenle</button>
-        <button class="btn btn-gold" onclick="kafileDuyurular('${k.id}')">📢 Duyurular</button>
-        <button class="btn btn-navy" onclick="kafileKatilimcilar('${k.id}')">👥 Katılımcılar (<span class="katilimci-sayisi">${katSay[k.id] || 0}</span>)</button>
-        ${k.yarisma_konusu && ROL !== 'rehber' ? `<button class="btn btn-navy yarisma-btn" onclick="kafileYarisma('${k.id}')">🏆 Yarışma</button>` : ''}
-        <button class="btn btn-navy anket-btn" onclick="kafileAnket('${k.id}')">📝 Anket${anketOzet[k.id] ? ' (' + anketOzet[k.id].n + ' · ' + ondalik(anketOzet[k.id].t / anketOzet[k.id].n) + '★)' : ''}</button>
-        <a class="btn" style="background:#25D366;color:#fff;text-decoration:none;display:inline-flex;align-items:center;justify-content:center" target="_blank" rel="noopener" title="Uygulama linkini WhatsApp’ta misafirlere gönderin" href="https://wa.me/?text=${encodeURIComponent(kafilePaylasMetni(k))}">📲 Misafirlere linki gönder</a>
-        <button class="btn btn-red" onclick="kafileSil('${k.id}')">Sil</button>
+      <div class="kafile-aksiyon">
+        <div class="kafile-ana">
+          <a class="btn btn-wa" target="_blank" rel="noopener" title="Uygulama linkini WhatsApp’ta misafirlere gönderin" href="https://wa.me/?text=${encodeURIComponent(kafilePaylasMetni(k))}">📲 Misafirlere linki gönder</a>
+          <button class="btn btn-navy" onclick="kafileKatilimcilar('${k.id}')">👥 Katılımcılar (<span class="katilimci-sayisi">${katSay[k.id] || 0}</span>)</button>
+        </div>
+        <div class="kafile-ikincil">
+          <button class="btn btn-hafif" onclick="kafileDuyurular('${k.id}')">📢 Duyurular</button>
+          <button class="btn btn-hafif anket-btn" onclick="kafileAnket('${k.id}')">📝 Anket${an ? ' (' + an.n + ' · ' + ondalik(an.t / an.n) + '★)' : ''}</button>
+          ${k.yarisma_konusu ? `<button class="btn btn-hafif yarisma-btn" onclick="kafileYarisma('${k.id}')">🏆 Yarışma</button>` : ''}
+          <button class="btn btn-hafif" onclick="kafileDuzenle('${k.id}')">Düzenle</button>
+        </div>
       </div>
-      ${girisSay[k.id] && k.aktif ? `<button class="giris-ozet" onclick="girisleriAc('${k.id}')" title="Kişisel linkiyle ya da kullanıcı adıyla uygulamayı açanlar. Kimlerin girdiğini görmek için dokunun." style="flex-basis:100%;display:flex;align-items:center;gap:10px;margin-top:10px;border:1px solid #e3e6ee;background:#f7f8fb;border-radius:8px;padding:8px 12px;cursor:pointer;font:inherit;font-size:13px;color:#333;text-align:left"><span>👤 <b class="giris-sayisi">${girisSay[k.id].giren}</b> / ${girisSay[k.id].n} kişi uygulamaya girdi</span><span style="flex:1;max-width:220px;height:8px;background:#e3e6ee;border-radius:4px;overflow:hidden"><span style="display:block;height:100%;width:${Math.round(100 * girisSay[k.id].giren / girisSay[k.id].n)}%;background:#1a7f37"></span></span><span style="color:#1e3a6e;font-weight:600">Kimler? →</span></button>` : ''}
-    </div>`).join('');
+    </div>`; }).join('');
   html += '</div></div>';
   el.innerHTML = html;
 }
@@ -1039,6 +1083,7 @@ function kafileFormu(k) {
     <div style="display:flex;gap:10px">
       <button class="btn btn-gold" id="kafileKaydetBtn" onclick="kafileKaydet(${yeni ? 'null' : `'${k.id}'`})">💾 Kaydet</button>
       <button class="btn btn-navy" onclick="renderKafileler()">İptal</button>
+      ${yeni ? '' : `<button class="btn btn-sil-hafif" id="kafileSilBtn" style="margin-left:auto" onclick="kafileSil('${k.id}')">🗑️ Grubu sil</button>`}
     </div>`;
   window.scrollTo(0, 0);
 }
@@ -2758,7 +2803,7 @@ async function renderBasvurular() {
           ${ekstra.map(([k,v]) => `<span>• ${esc(({'tercih-tarih':'Tercih edilen tarih','kvkk_onay':'KVKK onayı','spam_nedeni':'Spam nedeni'})[k]||k)}: ${esc(v)}</span>`).join('')}
         </div>
         ${b.mesaj?`<div style="margin-top:12px;padding:10px 12px;background:#f7f7f7;border-radius:8px;font-size:13.5px;white-space:pre-wrap">${esc(b.mesaj)}</div>`:''}
-        <div style="margin-top:12px;text-align:right"><button class="btn btn-red" style="padding:6px 12px;font-size:12px" onclick="basvuruSil(${b.id})">Sil</button></div>
+        <div style="margin-top:12px;text-align:right"><button class="btn btn-sil-hafif" style="padding:6px 12px;font-size:12px;min-height:34px" onclick="basvuruSil(${b.id})">Sil</button></div>
       </div>`;
     }).join('')}`;
 }

@@ -103,11 +103,13 @@ with sync_playwright() as p:
     pg.evaluate("window.__DB.turlar = window.__DB.turlar.filter(function(x){ return x.baslik !== 'Deneme Turu'; })"); pg.evaluate("sekmeAc('turlar')"); pg.wait_for_timeout(300)
     n_tur = len(VERI['turlar'])
     kontrol(pg.locator('#sayfa-turlar .tur-item').count() == n_tur, 'Tur listesi tüm turları gösteriyor', f"({pg.locator('#sayfa-turlar .tur-item').count()}/{n_tur})")
+    kontrol(pg.locator('#sayfa-turlar .tur-item').first.get_by_role('button', name='Sil').count() == 0, 'Tur listesi sade: silme kartta değil')
 
     # Düzenle -> Kaydet mevcut alanları koruyor
     hedef = VERI['turlar'][1]
     pg.evaluate("window.__islem = []")
     pg.evaluate(f"turDuzenle('{hedef['id']}')"); pg.wait_for_timeout(400)
+    kontrol(pg.locator('#turSilBtn').count() == 1, 'Tur düzenleme ekranında "Turu sil" düğmesi var (listede değil)')
     pg.fill('#e_sure', '13 GECE 14 GÜN (test)'); pg.evaluate(f"turKaydet('{hedef['id']}')"); pg.wait_for_timeout(400)
     isl = pg.evaluate('window.__islem')
     g = [i for i in isl if i['tur'] == 'update']
@@ -474,7 +476,10 @@ with sync_playwright() as p:
 
     pg.evaluate("sekmeAc('kafile')"); pg.wait_for_timeout(400)
     pg.evaluate("window.__islem = []")
-    pg.locator('.kafile-item').get_by_role('button', name='Sil').click(); pg.wait_for_timeout(400)
+    kontrol(pg.locator('.kafile-item').get_by_role('button', name='Sil').count() == 0 and pg.locator('.kafile-item .btn').count() <= 6,
+            'Gruplar: kart sade (en çok 6 düğme, silme kartta değil)', pg.locator('.kafile-item .btn').count())
+    pg.locator('.kafile-item').get_by_role('button', name='Düzenle').click(); pg.wait_for_timeout(300)
+    pg.click('#kafileSilBtn'); pg.wait_for_timeout(400)
     s_ = [i for i in pg.evaluate('window.__islem') if i['tur'] == 'delete']
     kontrol(len(s_) == 1 and s_[0]['tablo'] == 'kafileler' and pg.locator('.kafile-item').count() == 0, 'Kafile: siliniyor', errs)
 
