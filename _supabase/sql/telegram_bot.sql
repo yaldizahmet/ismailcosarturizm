@@ -23,7 +23,8 @@ language sql security definer set search_path = public, extensions as $$
   select net.http_post(
     url := 'https://wpkjxwbvewwgdclbsdya.supabase.co/functions/v1/telegram-bot',
     headers := jsonb_build_object('Content-Type', 'application/json', 'x-bildirim-anahtar', (select decrypted_secret from vault.decrypted_secrets where name = 'bildirim_anahtar')),
-    body := p_govde);
+    body := p_govde,
+    timeout_milliseconds := 20000);
 $$;
 revoke all on function public.telegram_cagir(jsonb) from public, anon, authenticated;
 
