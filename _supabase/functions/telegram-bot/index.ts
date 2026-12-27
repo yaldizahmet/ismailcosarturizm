@@ -2,6 +2,7 @@
 // İsmail Coşar Turizm Telegram botu (Ahmet + Ümit Bey'in grubu). İki iş yapar:
 //   • {"is":"basvuru","id":N}  → siteden yeni başvuru gelince anında haber (basvurular tablosundaki tetikleyici çağırır; spam olanlar gelmez)
 //   • {"is":"eksikler"}         → her sabah, 14 gün içinde yola çıkacak aktif gruplardaki eksikleri listeler (eksik yoksa mesaj atmaz)
+//   • {"is":"yardim","id":N}   → mobil uygulamada misafir "Kayboldum"a basınca konumuyla birlikte haber (yardim_iste fonksiyonu çağırır)
 //   • {"is":"selam"}            → bağlantı denemesi ("Bot bağlandı" mesajı)
 // {"deneme": true} eklenirse mesaj gönderilmez, metin döndürülür.
 // Kimlik doğrulama: x-bildirim-anahtar başlığı, kasadaki (vault) bildirim_anahtar ile aynı olmalı (dogum-gunu-mail ile aynı düzen).
@@ -52,6 +53,19 @@ async function basvuruMetni(db: Db, id: number) {
   if (wa) s.push("", `💬 WhatsApp: https://wa.me/${wa}`);
   s.push(`🗂 Panel: ${PANEL}`);
   return s.join("\n");
+}
+
+async function yardimVerisi(db: Db, id: number) {
+  const { data: y, error } = await db.from("yardim_istekleri").select("ad, lat, lng, dogruluk, zaman, kafile_id").eq("id", id).single();
+  if (error || !y) return null;
+  const { data: k } = await db.from("kafileler").select("ad, kod, rehber_ad, rehber_tel").eq("id", y.kafile_id).single();
+  const saat = new Date(y.zaman).toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Istanbul" });
+  const s = ["🆘 KAYBOLDUM — YARDIM İSTEĞİ", "", `👤 ${y.ad || "(isim yok)"}`, `🧳 ${k?.ad || "Grup"}${k?.kod ? " (" + k.kod + ")" : ""}`, `🕐 ${saat} (TR saati)`];
+  s.push(`📍 https://maps.google.com/?q=${Number(y.lat).toFixed(6)},${Number(y.lng).toFixed(6)}${y.dogruluk ? ` (±${Math.round(Number(y.dogruluk))} m)` : ""}`);
+  if (k?.rehber_ad || k?.rehber_tel) s.push(`🧭 Rehber: ${k?.rehber_ad || ""}${k?.rehber_tel ? " · " + k.rehber_tel : ""}`);
+  const wa = waNumara(k?.rehber_tel || "");
+  if (wa) s.push(`💬 Rehbere yaz: https://wa.me/${wa}`);
+  return { metin: s.join("\n"), lat: Number(y.lat), lng: Number(y.lng) };
 }
 
 async function eksiklerMetni(db: Db) {
@@ -105,8 +119,10 @@ Deno.serve(async (req: Request) => {
   try { g = await req.json(); } catch { /* boş */ }
 
   let metin: string | null = null;
+  let konum: { lat: number; lng: number } | null = null;
   try {
     if (g.is === "basvuru" && g.id) metin = await basvuruMetni(db, Number(g.id));
+    else if (g.is === "yardim" && g.id) { const y = await yardimVerisi(db, Number(g.id)); if (y) { metin = y.metin; konum = { lat: y.lat, lng: y.lng }; } }
     else if (g.is === "eksikler") metin = await eksiklerMetni(db);
     else if (g.is === "selam") metin = "✅ İsmail Coşar Turizm botu bu gruba bağlandı.\n\nBuraya şunlar gelecek:\n• Siteden yeni başvuru gelince anında haber\n• Her sabah, yola çıkacak gruplarda eksik varsa liste";
     else return json({ hata: "bilinmeyen iş" }, 400);
@@ -120,5 +136,6 @@ Deno.serve(async (req: Request) => {
   if (!sohbet) return json({ gonderildi: false, neden: "bot henüz bir gruba eklenmemiş ya da grupta mesaj yok" });
   const r = await tg(anahtar, "sendMessage", { chat_id: sohbet, text: metin.slice(0, 4000), disable_web_page_preview: true });
   if (!r.ok) return json({ gonderildi: false, neden: "telegram reddetti", ayrinti: r.j?.description }, 502);
+  if (konum) await tg(anahtar, "sendLocation", { chat_id: sohbet, latitude: konum.lat, longitude: konum.lng });
   return json({ gonderildi: true });
 });
