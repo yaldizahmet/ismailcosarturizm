@@ -184,6 +184,7 @@ body.rol-rehber .yonetici{display:none!important}
       <button type="button" onclick="mobilGit('rehber')">🧭 Rehber Hesapları</button>
       <button type="button" onclick="mobilGit('sehir')">🗺️ Şehir Rehberi</button>
       <button type="button" onclick="mobilGit('yarisma')">🧠 Bilgi Yarışması</button>
+      <button type="button" onclick="mobilGit('dua')">🤲 Dualar</button>
       <button type="button" onclick="mobilGit('turlar')">📋 Tur Listesi</button>
       <button type="button" onclick="mobilGit('duyuru')">📢 Duyurular</button>
       <button type="button" onclick="mobilGit('yorum')">💬 Yorumlar</button>
@@ -200,6 +201,7 @@ body.rol-rehber .yonetici{display:none!important}
     <button class="nav-item yonetici" id="btn-rehber" onclick="sekmeAc('rehber')">🧭 Rehber Hesapları</button>
     <button class="nav-item yonetici" id="btn-sehir" onclick="sekmeAc('sehir')">🗺️ Şehir Rehberi</button>
     <button class="nav-item yonetici" id="btn-yarisma" onclick="sekmeAc('yarisma')">🧠 Bilgi Yarışması</button>
+    <button class="nav-item yonetici" id="btn-dua" onclick="sekmeAc('dua')">🤲 Dualar</button>
     <div class="nav-baslik yonetici finans-menu" style="display:none">Finans</div>
     <a class="nav-item yonetici finans-menu" id="btn-finans" href="admin-finans.html" style="display:none;text-decoration:none">💰 Finans ve Maliyet</a>
     <div class="nav-baslik yonetici">Site Yönetimi</div>
@@ -223,6 +225,7 @@ body.rol-rehber .yonetici{display:none!important}
     <div id="sayfa-rehber" style="display:none"></div>
     <div id="sayfa-sehir" style="display:none"></div>
     <div id="sayfa-yarisma" style="display:none"></div>
+    <div id="sayfa-dua" style="display:none"></div>
   </div>
 </div>
 
@@ -335,10 +338,10 @@ function sekmeAc(ad) {
   const anaM = { ana: 1, kafile: 1, musteri: 1, basvuru: 1 }, mAd = anaM[ad] ? ad : 'diger';
   document.querySelectorAll('.mobil-alt button').forEach(b => b.classList.toggle('active', b.dataset.m === mAd));
   // "Diğer" altındaki bir sayfadaysak 5. düğme o sayfanın adını gösterir (hangi ekranda olduğu belli olsun)
-  const DIGER_AD = { rehber: ['🧭', 'Rehberler'], sehir: ['🗺️', 'Şehir R.'], turlar: ['📋', 'Turlar'], ekle: ['📋', 'Turlar'], duyuru: ['📢', 'Duyurular'], yorum: ['💬', 'Yorumlar'], ziyaret: ['📊', 'Ziyaretçi'], yarisma: ['🧠', 'Yarışma'] }[ad] || ['☰', 'Diğer'];
+  const DIGER_AD = { rehber: ['🧭', 'Rehberler'], sehir: ['🗺️', 'Şehir R.'], turlar: ['📋', 'Turlar'], ekle: ['📋', 'Turlar'], duyuru: ['📢', 'Duyurular'], yorum: ['💬', 'Yorumlar'], ziyaret: ['📊', 'Ziyaretçi'], yarisma: ['🧠', 'Yarışma'], dua: ['🤲', 'Dualar'] }[ad] || ['☰', 'Diğer'];
   const di = document.getElementById('mobilDigerIkon'), da = document.getElementById('mobilDigerAd');
   if (di) di.textContent = DIGER_AD[0]; if (da) da.textContent = DIGER_AD[1];
-  ['ana','basvuru','turlar','ekle','duyuru','kafile','yorum','musteri','rehber','sehir','ziyaret','yarisma'].forEach(s => {
+  ['ana','basvuru','turlar','ekle','duyuru','kafile','yorum','musteri','rehber','sehir','ziyaret','yarisma','dua'].forEach(s => {
     document.getElementById('sayfa-' + s).style.display = s === ad ? 'block' : 'none';
     const btn = document.getElementById('btn-' + s);
     if (btn) btn.classList.toggle('active', s === ad);
@@ -356,6 +359,7 @@ function sekmeAc(ad) {
   if (ad === 'musteri') renderMusteriler();
   if (ad === 'rehber') renderRehberler();
   if (ad === 'sehir') renderSehirRehberi();
+  if (ad === 'dua') renderDualar();
 }
 
 // ── ANA SAYFA (girişte açılır): iki bölüm, Grup Yönetimi ve Site Yönetimi ──
@@ -2593,6 +2597,85 @@ async function sehirMekanSil(id) {
   const { error } = await sb.from('sehir_rehberi').delete().eq('id', id);
   if (error) { toast('❌ ' + error.message, 'error'); return; }
   SR.liste = SR.liste.filter(x => x.id !== id); toast('✅ Silindi', 'success'); sehirCiz();
+}
+
+// ── DUALAR (mobil uygulamada misafirin Rehber ekranında; taslaklar görünmez) ──
+const DUA_KAT = { tavaf: 'Tavaf', say: "Sa'y", ziyaret: 'Ziyaret', hac: 'Hac günleri', genel: 'Genel' };
+const DUA_TUR = { umre: 'Umre', hac: 'Hac', kultur: 'Kültür turu' };
+const DU = { liste: [], duzenlenen: null, kat: 'hepsi' };
+async function renderDualar() {
+  const el = document.getElementById('sayfa-dua');
+  el.innerHTML = '<div class="loading">⏳ Yükleniyor...</div>';
+  const { data, error } = await sb.from('dualar').select('*').order('kategori').order('sira');
+  if (error) { el.innerHTML = '<div class="card">❌ ' + esc(error.message) + '</div>'; return; }
+  DU.liste = data || []; DU.duzenlenen = null; duaCiz();
+}
+function duaCiz() {
+  const d = DU.duzenlenen, l = DU.liste.filter(x => DU.kat === 'hepsi' || x.kategori === DU.kat);
+  const taslak = DU.liste.filter(x => !x.yayinda).length;
+  document.getElementById('sayfa-dua').innerHTML = `
+    <div class="header"><h2>🤲 Dualar</h2><button class="btn btn-gold" onclick="duaYeni()">➕ Dua ekle</button></div>
+    <div class="card" style="font-size:13px;color:#555;line-height:1.6">Mobil uygulamada misafirin <b>Rehber</b> ekranında “Dualar” bölümünde çıkar; telefona inince internetsiz de açılır, burada yapılan değişiklik uygulamaya kendiliğinden gelir. <b>Taslaklar uygulamada görünmez</b>; metni kontrol ettikten sonra “Yayınla”ya basın.</div>
+    ${d ? duaFormHtml(d) : ''}
+    <div class="card">
+      <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px">${['hepsi'].concat(Object.keys(DUA_KAT)).map(k => `<button class="btn ${DU.kat === k ? 'btn-navy' : 'btn-hafif'}" onclick="DU.kat='${k}';DU.duzenlenen=null;duaCiz()">${k === 'hepsi' ? 'Tümü (' + DU.liste.length + (taslak ? ', ' + taslak + ' taslak' : '') + ')' : DUA_KAT[k] + ' (' + DU.liste.filter(x => x.kategori === k).length + ')'}</button>`).join('')}</div>
+      <div class="tur-list">${l.map(x => `
+        <div class="tur-item dua-item" data-id="${x.id}"><div class="tur-item-info" style="min-width:0">
+          <h4>${esc(x.baslik)} <span class="badge ${x.yayinda ? 'badge-green' : 'badge-red'}">${x.yayinda ? 'Yayında' : 'Taslak'}</span></h4>
+          <p>${esc(DUA_KAT[x.kategori] || x.kategori)} · ${(x.tur_turleri || []).map(t => esc(DUA_TUR[t] || t)).join(', ')} · Sıra ${x.sira}</p>
+          ${x.arapca ? `<p dir="rtl" style="font-size:18px;line-height:1.7;margin-top:4px">${esc(x.arapca.length > 140 ? x.arapca.slice(0, 140) + '…' : x.arapca)}</p>` : ''}
+          ${x.anlam ? `<p style="color:#555">${esc(x.anlam.length > 160 ? x.anlam.slice(0, 160) + '…' : x.anlam)}</p>` : ''}</div>
+          <div class="tur-item-actions"><button class="btn ${x.yayinda ? 'btn-navy' : 'btn-gold'}" onclick="duaYayin(${x.id}, ${!x.yayinda})">${x.yayinda ? 'Taslağa al' : 'Yayınla'}</button>
+            <button class="btn btn-navy" onclick="duaDuzenle(${x.id})">Düzenle</button><button class="btn btn-red" onclick="duaSil(${x.id})">Sil</button></div></div>`).join('') || '<p style="color:#666;font-size:14px">Henüz dua yok. “Dua ekle” ile başlayın.</p>'}</div>
+    </div>`;
+}
+function duaFormHtml(d) {
+  return `<div class="card" id="dua_kart"><h3>${d.id ? '✏️ Duayı düzenle' : '➕ Yeni dua'}</h3>
+    <div class="form-row">
+      <div class="form-group"><label>Başlık</label><input id="du_baslik" value="${esc(d.baslik || '')}" maxlength="120" placeholder="Ör. Tavafa başlarken"></div>
+      <div class="form-group"><label>Bölüm</label><select id="du_kat">${Object.entries(DUA_KAT).map(([k, v]) => `<option value="${k}" ${d.kategori === k ? 'selected' : ''}>${v}</option>`).join('')}</select></div>
+    </div>
+    <div class="form-group"><label>Arapça metin</label><textarea id="du_arapca" dir="rtl" rows="3" style="font-size:20px;line-height:1.7">${esc(d.arapca || '')}</textarea></div>
+    <div class="form-group"><label>Okunuşu</label><textarea id="du_okunus" rows="3">${esc(d.okunus || '')}</textarea></div>
+    <div class="form-group"><label>Türkçe anlamı</label><textarea id="du_anlam" rows="3">${esc(d.anlam || '')}</textarea></div>
+    <div class="form-group"><label>Not (isteğe bağlı: ne zaman, kaç kez okunur)</label><input id="du_aciklama" value="${esc(d.aciklama || '')}" maxlength="300"></div>
+    <div class="form-row">
+      <div class="form-group"><label>Hangi turlarda görünsün</label><div style="display:flex;gap:14px;flex-wrap:wrap;padding-top:6px">${Object.entries(DUA_TUR).map(([k, v]) => `<label style="display:flex;gap:6px;align-items:center;font-size:14px"><input type="checkbox" class="du_tur" value="${k}" ${(d.tur_turleri || []).includes(k) ? 'checked' : ''}> ${v}</label>`).join('')}</div></div>
+      <div class="form-group"><label>Sıra (küçük olan önce)</label><input id="du_sira" type="number" value="${d.sira != null ? d.sira : 0}"></div>
+    </div>
+    <label style="display:flex;align-items:center;gap:8px;font-size:13px;margin:4px 0 12px"><input type="checkbox" id="du_yayinda" ${d.yayinda ? 'checked' : ''}> Yayında (uygulamada görünsün)</label>
+    <div style="display:flex;gap:8px"><button class="btn btn-gold" onclick="duaKaydet()">💾 Kaydet</button><button class="btn btn-navy" onclick="DU.duzenlenen=null;duaCiz()">Vazgeç</button></div></div>`;
+}
+function duaYeni() {
+  const kat = DU.kat === 'hepsi' ? 'tavaf' : DU.kat;
+  const son = DU.liste.filter(x => x.kategori === kat).reduce((m, x) => Math.max(m, x.sira), 0);
+  DU.duzenlenen = { kategori: kat, tur_turleri: ['umre', 'hac'], sira: son + 10, yayinda: false }; duaCiz(); window.scrollTo(0, 0);
+}
+function duaDuzenle(id) { DU.duzenlenen = DU.liste.find(x => x.id === id) || null; duaCiz(); window.scrollTo(0, 0); }
+async function duaKaydet() {
+  const d = DU.duzenlenen; if (!d) return;
+  const v = i => document.getElementById(i).value.trim();
+  const k = { baslik: v('du_baslik'), kategori: v('du_kat'), arapca: v('du_arapca') || null, okunus: v('du_okunus') || null, anlam: v('du_anlam') || null,
+    aciklama: v('du_aciklama') || null, tur_turleri: [...document.querySelectorAll('.du_tur:checked')].map(x => x.value), sira: parseInt(v('du_sira'), 10) || 0,
+    yayinda: document.getElementById('du_yayinda').checked };
+  if (k.baslik.length < 2) { toast('❌ Başlık gerekli', 'error'); return; }
+  if (!k.arapca && !k.okunus && !k.anlam) { toast('❌ Arapça metin, okunuş ya da anlamdan en az biri gerekli', 'error'); return; }
+  if (!k.tur_turleri.length) { toast('❌ En az bir tur tipi seçin', 'error'); return; }
+  const { error } = d.id ? await sb.from('dualar').update(k).eq('id', d.id) : await sb.from('dualar').insert(k);
+  if (error) { toast('❌ ' + error.message, 'error'); return; }
+  toast('✅ Kaydedildi', 'success'); DU.kat = k.kategori; renderDualar();
+}
+async function duaYayin(id, ac) {
+  const { error } = await sb.from('dualar').update({ yayinda: ac }).eq('id', id);
+  if (error) { toast('❌ ' + error.message, 'error'); return; }
+  const x = DU.liste.find(y => y.id === id); if (x) x.yayinda = ac; duaCiz();
+}
+async function duaSil(id) {
+  const x = DU.liste.find(y => y.id === id);
+  if (!x || !confirm('Bu dua silinsin mi?\n\n' + x.baslik)) return;
+  const { error } = await sb.from('dualar').delete().eq('id', id);
+  if (error) { toast('❌ ' + error.message, 'error'); return; }
+  DU.liste = DU.liste.filter(y => y.id !== id); toast('✅ Silindi', 'success'); duaCiz();
 }
 
 // ── YORUMLAR (yolculardan WhatsApp vb. ile gelen mesajlar; sitede "Misafirlerimiz Ne Diyor?" bölümünde) ──

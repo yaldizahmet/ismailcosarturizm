@@ -81,7 +81,7 @@ with sync_playwright() as p:
     kontrol(pg.is_visible('#sayfa-ana') and not pg.is_visible('#sayfa-basvuru') and 'Grup Yönetimi' in pg.inner_text('#sayfa-ana') and 'Site Yönetimi' in pg.inner_text('#sayfa-ana'),
             'Girişte Ana Sayfa açılıyor (Başvurular değil); Grup Yönetimi ve Site Yönetimi bölümleri var', errs)
     basliklar = pg.locator('.sidebar .nav-baslik, .sidebar .nav-item').evaluate_all("l => l.map(e => e.id || e.textContent.trim())")
-    kontrol(basliklar[:7] == ['btn-ana', 'Grup Yönetimi', 'btn-kafile', 'btn-musteri', 'btn-rehber', 'btn-sehir', 'btn-yarisma'] and basliklar[7:9] == ['Finans', 'btn-finans'] and basliklar[9:14] == ['Site Yönetimi', 'btn-basvuru', 'btn-turlar', 'btn-duyuru', 'btn-yorum'],
+    kontrol(basliklar[:8] == ['btn-ana', 'Grup Yönetimi', 'btn-kafile', 'btn-musteri', 'btn-rehber', 'btn-sehir', 'btn-yarisma', 'btn-dua'] and basliklar[8:10] == ['Finans', 'btn-finans'] and basliklar[10:15] == ['Site Yönetimi', 'btn-basvuru', 'btn-turlar', 'btn-duyuru', 'btn-yorum'],
             'Menü gruplu: Grup Yönetimi (Gruplar, Müşteriler, Rehber), Finans ve Site Yönetimi (Başvurular, Turlar, Duyurular, Yorumlar)', basliklar)
     pg.locator('#sayfa-ana button', has_text='Müşteriler').click(); pg.wait_for_timeout(300)
     kontrol(pg.is_visible('#sayfa-musteri'), 'Ana Sayfa: kutucuğa basınca ilgili sekme açılıyor')
@@ -433,6 +433,30 @@ with sync_playwright() as p:
     pg.fill('#sr_f_ad', 'Vrelo Bosne'); pg.fill('#sr_f_harita', 'https://maps.app.goo.gl/KOTU'); pg.get_by_role('button', name=re.compile('Kaydet')).click(); pg.wait_for_timeout(400)
     ek = [i for i in pg.evaluate('window.__islem') if i['tablo'] == 'sehir_rehberi' and i['tur'] == 'insert']
     kontrol(len(ek) == 1 and 'lat' not in ek[0]['veri'] and 'bulunamadı' in pg.inner_text('#toast'), 'Şehir rehberi (admin): konum bulunamazsa yine kaydediyor ve uyarıyor', errs)
+    # ── Dualar (admin) ──
+    pg.evaluate("""window.__islem = []; window.__DB.dualar = [
+      { id: 901, kategori: 'tavaf', baslik: 'Tavafa başlarken', arapca: 'بِسْمِ اللّٰهِ', okunus: 'Bismillah', anlam: 'Allah adıyla <b>x</b>', aciklama: null, tur_turleri: ['umre', 'hac'], sira: 10, yayinda: false },
+      { id: 902, kategori: 'say', baslik: "Sa'y duası", arapca: null, okunus: 'Okunuş', anlam: null, aciklama: null, tur_turleri: ['umre'], sira: 10, yayinda: true }];
+      sekmeAc('dua')"""); pg.wait_for_timeout(400); errs.clear()
+    dt = pg.inner_text('#sayfa-dua')
+    kontrol(pg.locator('.dua-item').count() == 2 and 'Tümü (2, 1 taslak)' in dt and pg.locator('.dua-item[data-id="901"] .badge-red').count() == 1 and 'Allah adıyla <b>x</b>' in dt and pg.locator('.dua-item b').count() == 0,
+            'Dualar (admin): liste, taslak sayısı, HTML düz yazı', dt[:200])
+    pg.get_by_role('button', name=re.compile(r"^Sa'y \(1\)")).click(); pg.wait_for_timeout(200)
+    kontrol(pg.locator('.dua-item').count() == 1, 'Dualar (admin): bölüme göre süzülüyor')
+    pg.get_by_role('button', name=re.compile('^Tümü')).click(); pg.wait_for_timeout(200)
+    pg.evaluate("window.__islem = []"); pg.locator('.dua-item[data-id="901"]').get_by_role('button', name='Yayınla').click(); pg.wait_for_timeout(300)
+    g = [i for i in pg.evaluate('window.__islem') if i['tablo'] == 'dualar' and i['tur'] == 'update']
+    kontrol(len(g) == 1 and g[0]['veri'] == {'yayinda': True} and g[0]['filtre'] == [['id', 901]], 'Dualar (admin): tek dua yayınlanıyor')
+    pg.click('button:has-text("➕ Dua ekle")'); pg.wait_for_timeout(200)
+    pg.evaluate("window.__islem = []"); pg.fill('#du_baslik', 'Deneme duası'); pg.click('#dua_kart button:has-text("Kaydet")'); pg.wait_for_timeout(300)
+    kontrol(not [i for i in pg.evaluate('window.__islem') if i['tablo'] == 'dualar'], 'Dualar (admin): metin yokken kaydetmiyor')
+    pg.fill('#du_anlam', 'Deneme anlamı'); pg.click('#dua_kart button:has-text("Kaydet")'); pg.wait_for_timeout(400)
+    ek = [i for i in pg.evaluate('window.__islem') if i['tablo'] == 'dualar' and i['tur'] == 'insert']
+    kontrol(len(ek) == 1 and ek[0]['veri'].get('yayinda') is False and ek[0]['veri'].get('kategori') == 'tavaf' and ek[0]['veri'].get('tur_turleri') == ['umre', 'hac'] and ek[0]['veri'].get('sira') == 20,
+            'Dualar (admin): yeni dua taslak olarak, bölümün sonuna ekleniyor', ek)
+    pg.get_by_role('button', name=re.compile('^Tümü')).click(); pg.wait_for_timeout(200)  # kayıttan sonra bölüm (Tavaf) seçili kalır
+    pg.evaluate("window.__islem = []"); pg.locator('.dua-item[data-id="902"]').get_by_role('button', name='Sil').click(); pg.wait_for_timeout(300)
+    kontrol(any(i['tablo'] == 'dualar' and i['tur'] == 'delete' for i in pg.evaluate('window.__islem')) and not errs, 'Dualar (admin): siliniyor', errs)
     # ── Bilgi Yarışması (admin) ──
     pg.evaluate("""window.__islem = []; window.__DB.bilgi_sorulari = [
       { id: 801, konu: 'umre', soru: 'Tavaf kaç şavttır?', siklar: ['3', '5', '7', '9'], dogru: 2, aciklama: 'Yedi tur.', sira: 10, yayinda: false },
@@ -650,7 +674,7 @@ with sync_playwright() as p:
         { id: 'd2', ad: 'Yarın Doğan', telefon: '05321112234', dogum_tarihi: g(1), ileti_izni: false },
         { id: 'd3', ad: 'Uzak Doğan', telefon: '05321112235', dogum_tarihi: g(20), ileti_izni: true },
         { id: 'd4', ad: 'Tarihsiz Kişi', telefon: '05321112236', dogum_tarihi: null, ileti_izni: true }];
-      window.__DB.kafileler = [{ id: 'k5', kod: 'X-AAAAA', ad: 'Doğum Testi', aktif: true, baslangic: g(-2).replace('1960', String(new Date().getFullYear())), bitis: g(3).replace('1960', String(new Date().getFullYear())), oteller: [], program: [] }];
+      window.__DB.kafileler = [{ id: 'k5', kod: 'X-AAAAA', ad: 'Doğum Testi', aktif: true, baslangic: new Date(Date.now() - 2 * 864e5 - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10), bitis: new Date(Date.now() + 3 * 864e5 - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10), oteller: [], program: [] }];
       window.__DB.kafile_katilimcilar = [{ id: 51, kafile_id: 'k5', musteri_id: 'd1', odalar: {} }, { id: 52, kafile_id: 'k5', musteri_id: 'd3', odalar: {} }];
       sekmeAc('ana'); })()"""); dp.wait_for_timeout(500)
     satir = dp.locator('.dogum-kart .dogum-satir')

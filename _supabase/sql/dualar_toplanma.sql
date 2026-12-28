@@ -1,0 +1,5 @@
+-- 2026-12-28/29: Supabase'e migration olarak uygulandı; bu dosya kayıt içindir.
+-- dualar: kategori (tavaf/say/ziyaret/hac/genel), baslik, arapca, okunus, anlam, aciklama, tur_turleri[], sira, yayinda.
+--   RLS: herkes yayındakini okur (mobil uygulama REST ile), admin tam yetki. Web admin "Dualar" sekmesi + mobil admin.
+-- toplanma_cagrilari + toplanma_cagir(p_kafile, p_saat, p_yer, p_lat, p_lng, p_aciklama) / toplanma_iptal(p_id) / toplanma_getir(p_kod):
+--   rehber/yönetici çağrıyı yazar; ayrıca kafile_duyurular'a bildirimli duyuru eklenir (web + mobil bildirim mevcut düzenle gider).
