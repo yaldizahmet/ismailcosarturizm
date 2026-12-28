@@ -1,0 +1,6 @@
+-- Mobil uygulama (2026-12-28): Supabase'e migration olarak uygulandı; bu dosya kayıt içindir.
+-- mobil_push_jetonlari: Expo push jetonları (misafir: kafile+katılımcı; yönetici/rehber: user_id). RPC: mobil_push_kaydet, mobil_push_yonetici_kaydet.
+-- mobil_duyuru_bildir tetikleyicisi: kafile_duyurular (bildirim=true) → edge function mobil-bildirim {"is":"duyuru"}.
+-- yardim_iste: Telegram'a ek olarak mobil-bildirim {"is":"yardim"} (rehber + yöneticiler).
+-- konum_paylasim: misafirin açık rızasıyla son konum (yalnızca yolculuk günleri; geçmiş yok). RPC: konum_paylas, konum_birak.
+-- RLS: admin okur; rehber kendi grubunu okur. Cron "konum-temizlik": 2 günden eski/biten grup konumları ve 90 günlük jetonlar silinir.

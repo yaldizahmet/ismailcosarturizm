@@ -91,6 +91,8 @@ with sync_playwright() as p:
                     if yol.startswith('/'): yol = yol.lstrip('/') or 'index.html'
                     yol = yol or dosya
                     idler = ids_of(yol)
+                    # tur/<id>.html saatlik işle üretilir; henüz üretilmemiş (ya da testteki örnek) tur için 404.html tur-detay.html?id=<id>'e geçirir
+                    if idler is None and re.fullmatch(r'tur/[A-Za-z0-9_-]{1,80}\.html', yol): idler = ids_of('tur-detay.html')
                     if idler is None: sorun(sayfa, 'kırık bağlantı', f'{href} ({metin})'); continue
                     if capa and capa not in idler:
                         dinamik = yol == dosya and pg.query_selector('[id="%s"]' % capa)

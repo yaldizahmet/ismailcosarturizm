@@ -758,6 +758,28 @@ with sync_playwright() as p:
     kontrol('2 yanıt' in at and [o.split()[0] for o in ortlar] == ['4,5', '2,5', '4,5'] and dp.locator('.anket-yorum-satir').count() == 1 and 'başka grup' not in at
             and '<b>çok</b>' in at and dp.locator('.anket-yorum-satir b').count() == 0 and dp.evaluate('document.documentElement.scrollWidth') <= 391 and not errs,
             'Anket: soru soru ortalama, yazılan yorumlar (HTML düz yazı), yalnızca o grubun yanıtları', [ortlar, errs])
+    # ── Grup haritası (mobil uygulamadan konum paylaşımı + Kayboldum) ──
+    dp.evaluate("""window.__DB.konum_paylasim = [
+        { katilimci_id: 501, kafile_id: 'k5', ad: 'Ayşe <i>Deneme</i>', lat: 21.423, lng: 39.826, dogruluk: 20, zaman: new Date(Date.now() - 120000).toISOString() },
+        { katilimci_id: 502, kafile_id: 'k5', ad: 'Eski Konum', lat: 21.425, lng: 39.829, dogruluk: 90, zaman: new Date(Date.now() - 3600000).toISOString() },
+        { katilimci_id: 503, kafile_id: 'baska', ad: 'Başka Grup', lat: 21.4, lng: 39.8, zaman: new Date().toISOString() }];
+      window.__DB.yardim_istekleri = [
+        { id: 71, kafile_id: 'k5', ad: 'Fatma Deneme', lat: 21.418, lng: 39.83, cozuldu: false, zaman: new Date(Date.now() - 300000).toISOString() },
+        { id: 72, kafile_id: 'k5', ad: 'Çözülmüş', lat: 21.418, lng: 39.83, cozuldu: true, zaman: new Date().toISOString() }];
+      sekmeAc('kafile')"""); dp.wait_for_timeout(500)
+    hs = dp.locator('.kafile-item .harita-ozet')
+    kontrol(hs.count() >= 1 and '2' in hs.first.locator('.konum-sayisi').inner_text() and '1 açık yardım' in hs.first.inner_text() and 'harita-acil' in (hs.first.get_attribute('class') or ''),
+            'Grup haritası: kartta konum paylaşan sayısı ve açık yardım isteği (kırmızı) görünüyor', hs.first.inner_text() if hs.count() else None)
+    hs.first.click(); dp.wait_for_timeout(1200)
+    ht = dp.inner_text('#sayfa-kafile')
+    kontrol(dp.locator('.harita-kisi').count() == 2 and 'Başka Grup' not in ht and 'Ayşe <i>Deneme</i>' in ht and dp.locator('.harita-kisi i').count() == 0
+            and dp.locator('.harita-yardim').count() == 1 and 'Çözülmüş' not in ht and '2 dk önce' in ht and dp.is_visible('#grupHaritasi'),
+            'Grup haritası: yalnızca o grubun konumları (HTML düz yazı), açık yardım istekleri; harita alanı var', ht[:300])
+    dp.locator('.harita-yardim button', has_text='Bulundu').click(); dp.wait_for_timeout(600)
+    kontrol(dp.evaluate("window.__DB.yardim_istekleri.find(x => x.id === 71).cozuldu") is True and dp.locator('.harita-yardim').count() == 0,
+            'Grup haritası: "Bulundu" yardım isteğini kapatıyor')
+    kontrol(dp.evaluate('document.documentElement.scrollWidth') <= 391 and not errs, 'Grup haritası: telefonda taşmıyor, hata yok', errs)
+    dp.click('button:has-text("← Gruplar")'); dp.wait_for_timeout(400)
     dp.evaluate("sekmeAc('kafile')"); dp.wait_for_timeout(400)
     # Telefonda uygulama görünümü: alt sekme çubuğu + "Diğer" menüsü
     kontrol(dp.is_visible('.mobil-alt') and dp.is_visible('.mobil-ust') and not dp.is_visible('.sidebar') and dp.locator('.mobil-alt button.active').get_attribute('data-m') == 'kafile',

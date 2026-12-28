@@ -161,7 +161,8 @@ with sync_playwright() as p:
     # Paylaşım sayfası açılınca tura geçiyor (utm korunuyor)
     ctx, pg, g, errs = ac(b, f'/t/{os.path.basename(tsay[0])[:-5]}.html?utm_source=instagram')
     pg.wait_for_timeout(800)
-    kontrol('/tur-detay.html?id=' + os.path.basename(tsay[0])[:-5] in pg.url and any(x.get('p_kaynak') == 'instagram' for x in g), 'Paylaşım sayfası açılınca tur detayına geçiyor; Instagram kaynağı sayaca ulaşıyor', [pg.url, g])
+    _tid = os.path.basename(tsay[0])[:-5]  # t/ sayfası artık tur/<id>.html'e (yoksa tur-detay.html?id=) yönlendiriyor
+    kontrol(('/tur/' + _tid + '.html' in pg.url or '/tur-detay.html?id=' + _tid in pg.url) and 'utm_source=instagram' in pg.url and any(x.get('p_kaynak') == 'instagram' for x in g), 'Paylaşım sayfası açılınca tur sayfasına geçiyor; Instagram kaynağı sayaca ulaşıyor', [pg.url, g])
     ctx.close()
     # Veritabanına ulaşılamazsa site etkilenmiyor
     ctx = b.new_context(user_agent=MASA); pg = ctx.new_page(); errs = []

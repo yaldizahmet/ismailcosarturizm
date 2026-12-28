@@ -73,6 +73,7 @@ body.rol-rehber .yonetici{display:none!important}
 .kafile-ikincil{display:flex;flex-wrap:wrap;gap:6px}
 .kafile-ikincil .btn{padding:6px 12px;font-size:12.5px;font-weight:600;display:inline-flex;align-items:center;justify-content:center}
 .kod-yazi{letter-spacing:1px;white-space:nowrap}
+.harita-acil{border-color:#C0392B!important;background:#fff5f4!important}
 .giris-ozet{display:flex;align-items:center;gap:10px;margin-top:8px;border:1px solid #e3e6ee;background:#fff;border-radius:8px;padding:7px 10px;cursor:pointer;font:inherit;font-size:12.5px;color:#333;text-align:left;width:100%;max-width:460px}
 .giris-cubuk{flex:1;height:6px;background:#e3e6ee;border-radius:3px;overflow:hidden}
 .giris-cubuk span{display:block;height:100%;background:#1a7f37}
@@ -840,14 +841,21 @@ function kafilePaylasMetni(k) {
 async function renderKafileler() {
   const el = document.getElementById('sayfa-kafile');
   el.innerHTML = '<div class="loading">⏳ Yükleniyor...</div>';
-  const [{ data, error }, { data: aboneler }, { data: katlar }, { data: atamalar }, { data: rehberRol }, { data: anketler }] = await Promise.all([
+  const [{ data, error }, { data: aboneler }, { data: katlar }, { data: atamalar }, { data: rehberRol }, { data: anketler }, { data: konumlar }, { data: yardimlar }] = await Promise.all([
     sb.from('kafileler').select('*').order('baslangic', { ascending: false }),
     sb.from('bildirim_abonelikleri').select('kafile_id'),
     sb.from('kafile_katilimcilar').select('kafile_id,son_giris,veli_id'),
     ROL === 'admin' ? sb.from('kafile_rehberleri').select('*') : Promise.resolve({ data: [] }),
     ROL === 'admin' ? sb.from('kullanici_rolleri').select('*').eq('rol', 'rehber') : Promise.resolve({ data: [] }),
-    ROL === 'admin' ? sb.from('kafile_anketler').select('kafile_id,genel') : Promise.resolve({ data: [] })
+    ROL === 'admin' ? sb.from('kafile_anketler').select('kafile_id,genel') : Promise.resolve({ data: [] }),
+    sb.from('konum_paylasim').select('kafile_id'),
+    sb.from('yardim_istekleri').select('kafile_id').eq('cozuldu', false).gte('zaman', new Date(Date.now() - 864e5).toISOString())
   ]);
+  const konumSay = {}; (konumlar || []).forEach(a => { konumSay[a.kafile_id] = (konumSay[a.kafile_id] || 0) + 1; });
+  const yardimSay = {}; (yardimlar || []).forEach(a => { yardimSay[a.kafile_id] = (yardimSay[a.kafile_id] || 0) + 1; });
+  const haritaSatiri = k => { const gun = haritaGunu(k), n = konumSay[k.id] || 0, y = yardimSay[k.id] || 0;
+    if (!k.aktif || (!gun && !n && !y)) return '';
+    return `<button class="giris-ozet harita-ozet${y ? ' harita-acil' : ''}" onclick="kafileHarita('${k.id}')" title="Konumunu paylaşan misafirler, açık yardım istekleri ve oteller"><span>🗺️ Grup haritası · <b class="konum-sayisi">${n}</b> kişi konum paylaşıyor${y ? ` · <b class="yardim-sayisi">🆘 ${y} açık yardım isteği</b>` : ''}</span><span class="giris-kimler">Aç →</span></button>`; };
   const anketOzet = {}; (anketler || []).forEach(a => { const o = anketOzet[a.kafile_id] = anketOzet[a.kafile_id] || { n: 0, t: 0 }; o.n++; o.t += a.genel; });
   const rehberAdi = {}; (rehberRol || []).forEach(x => rehberAdi[x.user_id] = x.ad || x.kullanici_adi);
   const grupRehber = id => (atamalar || []).filter(a => a.kafile_id === id).map(a => rehberAdi[a.user_id]).filter(Boolean);
@@ -857,7 +865,7 @@ async function renderKafileler() {
   const girisSay = {}; (katlar || []).filter(a => a.veli_id == null).forEach(a => { const g = girisSay[a.kafile_id] = girisSay[a.kafile_id] || { n: 0, giren: 0 }; g.n++; if (a.son_giris) g.giren++; });
   if (ROL === 'rehber') {
     el.innerHTML = '<div class="header"><h2>👥 Gruplarım</h2></div><div class="card"><div class="tur-list">' +
-      ((data || []).map(k => `<div class="tur-item kafile-item"><div class="tur-item-info"><h4>${esc(k.ad)}</h4><p>${kafileTarih(k.baslangic)} – ${kafileTarih(k.bitis)} · ${katSay[k.id] || 0} kişi · Misafir kodu: <b style="letter-spacing:1px">${esc(k.kod)}</b></p></div>
+      ((data || []).map(k => `<div class="tur-item kafile-item"><div class="tur-item-info"><h4>${esc(k.ad)}</h4><p>${kafileTarih(k.baslangic)} – ${kafileTarih(k.bitis)} · ${katSay[k.id] || 0} kişi · Misafir kodu: <b style="letter-spacing:1px">${esc(k.kod)}</b></p>${haritaSatiri(k)}</div>
         <div class="tur-item-actions" style="flex-wrap:wrap"><button class="btn btn-gold" onclick="kafileKatilimcilar('${k.id}')">👥 Katılımcılar ve odalar</button>
           <a class="btn rehber-paylas" style="background:#25D366;color:#fff;text-decoration:none" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(kafilePaylasMetni(k))}">📲 Misafirlere linki gönder</a></div></div>`).join('') ||
         '<p style="color:#666;font-size:14px">Size atanmış grup yok. Ofisten gruba atanmanızı isteyin.</p>') + '</div></div>';
@@ -886,6 +894,7 @@ async function renderKafileler() {
         <p>${TUR_TURLERI[k.tur_turu] || 'Umre'} · ${kafileTarih(k.baslangic)} – ${kafileTarih(k.bitis)} · Kod: <b class="kod-yazi">${esc(k.kod)}</b></p>
         <p class="kafile-alt">👥 ${katSay[k.id] || 0} kişi · 🔔 <span class="abone-sayisi" title="Bildirimi açık telefon">${aboneSay[k.id] || 0}</span> · <span class="grup-rehber">🧭 ${grupRehber(k.id).length ? 'Rehber: ' + esc(grupRehber(k.id).join(', ')) : '<span style="color:#c62828">rehber hesabı atanmadı</span>'}</span></p>
         ${g && k.aktif ? `<button class="giris-ozet" onclick="girisleriAc('${k.id}')" title="Kişisel linkiyle ya da kullanıcı adıyla uygulamayı açanlar. Kimlerin girdiğini görmek için dokunun."><span>👤 <b class="giris-sayisi">${g.giren}</b> / ${g.n} kişi uygulamaya girdi</span><span class="giris-cubuk"><span style="width:${Math.round(100 * g.giren / g.n)}%"></span></span><span class="giris-kimler">Kimler? →</span></button>` : ''}
+        ${haritaSatiri(k)}
       </div>
       <div class="kafile-aksiyon">
         <div class="kafile-ana">
@@ -1150,6 +1159,85 @@ async function kafileSil(id) {
 
 // ── Tur sonu anket sonuçları (misafir uygulamasından, isimsiz) ──
 function ondalik(x) { return (Math.round(x * 10) / 10).toFixed(1).replace('.', ','); }
+// Grup haritası: misafirin mobil uygulamada açtığı konum paylaşımı (son konum), açık "Kayboldum" istekleri ve oteller.
+// Harita Leaflet + OpenStreetMap; yalnızca bu sayfa açılınca yüklenir. Yüklenemezse liste yine görünür.
+function haritaGunu(k) {
+  const g = (t, n) => { const d = new Date(t + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+  const bugun = new Date(Date.now() + 3 * 3600e3).toISOString().slice(0, 10);
+  return !!k.baslangic && bugun >= g(k.baslangic, -1) && bugun <= g(k.bitis || k.baslangic, 1);
+}
+const HRT = { id: null, zamanlayici: null, harita: null, katman: null, ilk: true };
+function leafletYukle() {
+  if (window.L) return Promise.resolve(true);
+  return new Promise(res => {
+    const c = document.createElement('link'); c.rel = 'stylesheet'; c.href = 'https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css'; document.head.appendChild(c);
+    const j = document.createElement('script'); j.src = 'https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js';
+    j.onload = () => res(!!window.L); j.onerror = () => res(false); document.head.appendChild(j);
+    setTimeout(() => res(!!window.L), 8000);
+  });
+}
+function onceYaziKisa(t) { const d = Math.round((Date.now() - Date.parse(t)) / 60000); return d < 1 ? 'şimdi' : d < 60 ? d + ' dk önce' : d < 1440 ? Math.round(d / 60) + ' sa önce' : Math.round(d / 1440) + ' gün önce'; }
+async function kafileHarita(id) {
+  clearInterval(HRT.zamanlayici); HRT.id = id; HRT.ilk = true; HRT.harita = null;
+  const el = document.getElementById('sayfa-kafile');
+  el.innerHTML = '<div class="loading">⏳ Yükleniyor...</div>';
+  const { data: k } = await sb.from('kafileler').select('id,ad,oteller').eq('id', id).single();
+  if (!k) { toast('❌ Grup okunamadı', 'error'); renderKafileler(); return; }
+  el.innerHTML = `
+    <div class="header"><h2>🗺️ ${esc(k.ad)} – Grup haritası</h2><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn btn-hafif" onclick="haritaTazele()">↻ Yenile</button><button class="btn btn-navy" onclick="haritaKapat()">← Gruplar</button></div></div>
+    <div class="card" id="haritaYardim" style="display:none"></div>
+    <div class="card" style="padding:0;overflow:hidden"><div id="grupHaritasi" style="height:62vh;min-height:320px;background:#eef1f5;display:flex;align-items:center;justify-content:center;color:#888">Harita yükleniyor…</div></div>
+    <div class="card"><h3 id="haritaBaslik">Konum paylaşanlar</h3><div id="haritaListe"></div></div>
+    <div class="card" style="font-size:12.5px;color:#777;line-height:1.6">Misafir, mobil uygulamanın Acil ekranında "Konumumu rehberimle paylaş"ı açarsa görünür. Yalnızca yolculuk günlerinde ve uygulama açıkken, en fazla dakikada bir son konum gelir; geçmiş tutulmaz, yolculuk bitince silinir. Sayfa dakikada bir kendini yeniler.</div>`;
+  const ok = await leafletYukle();
+  const kutu = document.getElementById('grupHaritasi');
+  if (!kutu || HRT.id !== id) return;
+  if (ok) {
+    kutu.textContent = '';
+    HRT.harita = L.map(kutu).setView([21.4225, 39.8262], 14);
+    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' }).addTo(HRT.harita);
+    HRT.katman = L.layerGroup().addTo(HRT.harita);
+  } else kutu.textContent = 'Harita yüklenemedi (internet bağlantısını kontrol edin). Konumlar aşağıdaki listede.';
+  HRT.oteller = (k.oteller || []).filter(o => o && o.ad && o.lat != null && o.lat !== '' && isFinite(+o.lat) && isFinite(+o.lng) && (+o.lat || +o.lng));
+  await haritaTazele();
+  HRT.zamanlayici = setInterval(() => { if (!document.getElementById('grupHaritasi')) { clearInterval(HRT.zamanlayici); return; } haritaTazele(); }, 60000);
+}
+function haritaKapat() { clearInterval(HRT.zamanlayici); HRT.id = null; renderKafileler(); }
+async function haritaTazele() {
+  const id = HRT.id; if (!id) return;
+  const [{ data: kl, error }, { data: yl }] = await Promise.all([
+    sb.from('konum_paylasim').select('*').eq('kafile_id', id).order('zaman', { ascending: false }),
+    sb.from('yardim_istekleri').select('*').eq('kafile_id', id).eq('cozuldu', false).gte('zaman', new Date(Date.now() - 864e5).toISOString()).order('zaman', { ascending: false })]);
+  if (HRT.id !== id) return;
+  const liste = document.getElementById('haritaListe'), yk = document.getElementById('haritaYardim');
+  if (!liste) return;
+  if (error) { liste.innerHTML = '<p style="color:#c62828">Konumlar okunamadı: ' + esc(error.message) + '</p>'; return; }
+  const k = kl || [], y = yl || [];
+  const git = (a, b) => `https://maps.google.com/?q=${(+a).toFixed(6)},${(+b).toFixed(6)}`;
+  document.getElementById('haritaBaslik').textContent = `Konum paylaşanlar (${k.length})`;
+  liste.innerHTML = k.length ? k.map(x => `<div class="harita-kisi" style="display:flex;justify-content:space-between;gap:10px;padding:8px 0;border-top:1px solid #eee;${Date.now() - Date.parse(x.zaman) > 1800e3 ? 'opacity:.55' : ''}">
+      <span><b>${esc(x.ad || 'Misafir')}</b> <span style="color:#888;font-size:13px">· ${onceYaziKisa(x.zaman)}${x.dogruluk ? ' · ±' + Math.round(x.dogruluk) + ' m' : ''}</span></span>
+      <a href="${git(x.lat, x.lng)}" target="_blank" rel="noopener" style="white-space:nowrap">Yol tarifi →</a></div>`).join('')
+    : '<p style="color:#666;font-size:14px">Şu an konumunu paylaşan misafir yok.</p>';
+  yk.style.display = y.length ? '' : 'none';
+  yk.style.border = '2px solid #C0392B';
+  yk.innerHTML = y.length ? '<h3 style="color:#C0392B">🆘 Açık yardım istekleri</h3>' + y.map(x => `<div class="harita-yardim" style="display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 0;border-top:1px solid #eee;flex-wrap:wrap">
+      <span><b>${esc(x.ad || 'Misafir')}</b> <span style="color:#888;font-size:13px">· ${onceYaziKisa(x.zaman)}</span></span>
+      <span style="display:flex;gap:8px"><a class="btn btn-hafif" href="${git(x.lat, x.lng)}" target="_blank" rel="noopener" style="text-decoration:none">📍 Haritada</a><button class="btn btn-gold" onclick="yardimCozuldu(${+x.id})">✓ Bulundu</button></span></div>`).join('') : '';
+  if (HRT.harita && window.L) {
+    HRT.katman.clearLayers(); const sinir = [];
+    const etiket = (yazi, renk, yazirengi, eski) => L.divIcon({ className: '', iconSize: null, iconAnchor: [0, 0], html: `<div style="position:absolute;transform:translate(-50%,-50%);background:${renk};border:2px solid ${renk === '#fff' ? '#0B1F3A' : renk};color:${yazirengi};border-radius:12px;padding:2px 8px;font:700 12px system-ui,sans-serif;white-space:nowrap;box-shadow:0 1px 3px #0004;${eski ? 'opacity:.55' : ''}">${esc(yazi)}</div>` });
+    (HRT.oteller || []).forEach(o => L.marker([+o.lat, +o.lng], { icon: etiket('🏨 ' + o.ad, '#C9A227', '#0B1F3A') }).addTo(HRT.katman));
+    k.forEach(x => { L.marker([x.lat, x.lng], { icon: etiket(x.ad + ' · ' + onceYaziKisa(x.zaman), '#fff', '#0B1F3A', Date.now() - Date.parse(x.zaman) > 1800e3) }).addTo(HRT.katman); sinir.push([x.lat, x.lng]); });
+    y.forEach(x => { L.marker([x.lat, x.lng], { icon: etiket('🆘 ' + x.ad + ' · ' + onceYaziKisa(x.zaman), '#C0392B', '#fff') }).addTo(HRT.katman); sinir.push([x.lat, x.lng]); });
+    if (HRT.ilk) { const b = sinir.length ? sinir : (HRT.oteller || []).map(o => [+o.lat, +o.lng]); if (b.length) { HRT.harita.fitBounds(b, { padding: [40, 40], maxZoom: 16 }); HRT.ilk = false; } }
+  }
+}
+async function yardimCozuldu(id) {
+  const { error } = await sb.from('yardim_istekleri').update({ cozuldu: true }).eq('id', id);
+  if (error) { toast('❌ ' + error.message, 'error'); return; }
+  toast('✓ Bulundu olarak işaretlendi'); haritaTazele();
+}
 async function kafileAnket(id) {
   const el = document.getElementById('sayfa-kafile');
   el.innerHTML = '<div class="loading">⏳ Yükleniyor...</div>';
