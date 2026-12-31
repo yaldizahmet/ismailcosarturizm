@@ -59,3 +59,22 @@ Site GitHub Pages'ten ana daldan yayınlanır; ana dala birleştirmek yayına al
 4. Onaydan sonra "Canlıya geçiş" commit'iyle (`admin.html`: menü bağlantısı ve Grup Düzenle düğmesi) birlikte ana dala birleştirin.
 
 Geri dönüş: o commit'i `git revert` ile geri alın; gerekirse `GERI-DONUS.sql` çalıştırın.
+
+## V2.1 – Hazır paketler ve basit Excel (01.01.2027)
+Amaç veri girişini azaltmak; yeni menü yok, her şey mevcut ekranlarda.
+
+**Yeni organizasyon akışı:** Admin › Gruplar'da grubu aç → Grup Düzenle › "Paketler, program ve maliyetler" →
+1. **Paketler › Hazır paket seç** (7 gece 8 gün, 9 gece 10 gün, 13 gece 14 gün, 19 gece 20 gün, 20 gece 21 gün, Özel süreli). Gruba kopya paket açılır.
+2. Gidiş tarihi + gece sayıları + şehir sırası (önce Mekke / önce Medine) → otel giriş-çıkış, dönüş, süre ve uçuş tarihleri önerilir; elle düzeltilebilir. Otelleri seç (kayıtlı oteller listesinden ya da "+ Yeni otel ekle").
+3. Uçuş bilgileri aynı formda.
+4. Grupta hiç hizmet yoksa ilk hazır pakette 13 standart hizmet fiyatsız listelenir. Kullanılmayanın işaretini paket formundaki "dahil hizmetler"den kaldır (hiçbir pakete dahil olmayan hizmet maliyete ve "eksik"e girmez). Fiyat, firma, para birimi ve hesaplama Maliyetler bölümünde.
+5. Satış: yetişkin/çocuk/bebek + **oda tipine göre** (tek … altı ve üzeri, ilave yatak, yataksız çocuk, özel). Yolcuya paket ve oda tipi atanınca satış kendiliğinden gelir; paket fiyatı değişince paketten gelen satışlar güncellenir, elle girilen (kişiye özel) satış değişmez.
+6. **Program › Hazır program seç** (gün sırasına göre şablon; 1. gün tarihi seçilir). Bir grubun programı "Programı şablon olarak kaydet" ile şablona dönüşür.
+7. **Basit Excel** (tek sayfa, 18 sütun; paket/yolcu tipi/oda tipi açılır liste; mevcut yolcular dolu gelir) → Yolcular › "Excel yükle". Otel, tarih, yemek, uçuş, program ve hizmet maliyeti paketten gelir.
+8. Önizle ve onayla (mevcut aktarım sihirbazı: mükerrer engeli, aktarım geçmişi, geri alma).
+
+**Şablonlar:** finans belgesinde `paketSablonlari`, `programSablonlari`. Otel ve fiyat şablona yazılmaz. Şablon değişikliği açılmış paketleri/programları etkilemez. Silinmez, iptal edilir.
+**Veritabanı:** `_supabase/sql/20270101010000_finans_v21_sablonlar.sql` — yalnız `finans_v2_izinli()`: operasyon rolüne iki şablon bölümü açılır.
+**Geri dönüş:** kod tarafı `git revert`; veritabanı tarafında önceki `finans_v2_izinli()` tanımı `20261231230000_finans_v2_misafir_dekont.sql` içindedir (yeniden çalıştırmak yeterli). Veri silinmez.
+**Testler:** `_finans/v2/test/hazir-paket-testi.py` (37 kontrol), `sql-v2-testi.sh` (şablon izinleri dahil).
+**Bilinçli olarak eklenmeyenler:** kâr marjı/yüzde, hızlı teklif, teklif arşivi, organizasyon kapatma, 20 sayfalık Excel, ayrı otel bankası menüsü, otel görselleri (sistemde otel görseli tutulmuyor).

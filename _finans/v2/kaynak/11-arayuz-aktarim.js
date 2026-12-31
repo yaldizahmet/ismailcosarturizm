@@ -20,7 +20,7 @@ const ESANLAM = {
   ad: ['adi', 'isim', 'first name', 'name'], soyad: ['soyadi', 'soy isim', 'last name', 'surname'], adSoyad: ['ad soyad', 'adi soyadi', 'isim soyisim', 'yolcu', 'yolcu adi', 'musteri', 'ad soyadi'],
   telefon: ['tel', 'cep', 'cep telefonu', 'gsm', 'telefon no', 'phone', 'mobile'], dogum: ['dogum', 'dogum tarihi', 'birth date', 'd tarihi'], tc: ['tc', 'tc no', 'tc kimlik', 'tc kimlik no', 'tckn', 'kimlik no'],
   pasaport: ['pasaport', 'pasaport no', 'passport', 'passport no'], pasaportGecerlilik: ['pasaport gecerlilik', 'gecerlilik', 'gecerlilik tarihi', 'son gecerlilik', 'expiry'], uyruk: ['uyruk', 'nationality', 'ulke'],
-  paket: ['paket', 'paket adi'], tip: ['yolcu tipi', 'tip', 'yolcu turu'], satis: ['satis', 'satis bedeli', 'satis fiyati', 'fiyat', 'ucret'], satisPb: ['satis para birimi', 'para birimi', 'doviz', 'pb'],
+  paket: ['paket', 'paket adi'], tip: ['yolcu tipi', 'tip', 'yolcu turu'], satis: ['satis', 'satis bedeli', 'ozel satis bedeli', 'satis fiyati', 'fiyat', 'ucret'], satisPb: ['satis para birimi', 'para birimi', 'doviz', 'pb'],
   birlikte: ['birlikte gorunecegi kisi', 'birlikte', 'refakat'], aciklama: ['aciklama', 'not', 'notlar'], tarih: ['tarih', 'islem tarihi', 'odeme tarihi', 'tahsilat tarihi'], tutar: ['tutar', 'miktar', 'odenen', 'tahsil edilen'],
   pb: ['para birimi', 'doviz', 'pb', 'kur'], hesap: ['hesap', 'kasa', 'kasa banka', 'kasa banka hesabi'], tur: ['islem', 'tur', 'islem turu'], banka: ['banka', 'banka adi'], firma: ['firma', 'tedarikci', 'firma adi'], hizmet: ['hizmet', 'hizmet adi', 'kalem'],
   gonderenBanka: ['gonderen banka'], aliciBanka: ['alici banka'], aliciAd: ['alici', 'alici hesap sahibi', 'hesap sahibi'], aliciIban: ['iban', 'alici iban', 'hesap no']
@@ -374,7 +374,7 @@ async function yolcuSatirlariniUygula(W, secilen, ops = {}) {
         if (F.paketId) k.paketId = F.paketId; if (F.tip) k.tip = F.tip;
         ['mekke', 'medine'].forEach(sh => { if (F[sh]) k[sh] = { ...(k[sh] || {}), ...F[sh] }; });
         if (F.yemek) k.yemek = { ...(k.yemek || {}), ...F.yemek };
-        if (F.satis !== undefined && Yetki.var('satis_giris')) { k.satis = F.satis; k.satisPb = F.satisPb; k.kur = Kur.goruntu(); k.kurTarihi = (Kur.son() || {}).tarih || ''; }
+        if (F.satis !== undefined && Yetki.var('satis_giris') && !(girildi(k.satis) && yakin(num(k.satis), F.satis) && (k.satisPb || 'USD') === F.satisPb)) { k.satis = F.satis; k.satisPb = F.satisPb; k.kur = Kur.goruntu(); k.kurTarihi = (Kur.son() || {}).tarih || ''; k.satisKaynak = 'elle'; }
         if (F.not) k.not = F.not;
         if (F.kimlik && Store.anaSistem.kimlikFinansta) k.kimlik = { ...(k.kimlik || {}), ...F.kimlik };
         if (F.satis === undefined) paketSatisUygula(k);

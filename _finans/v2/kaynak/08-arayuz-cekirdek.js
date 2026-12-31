@@ -184,12 +184,17 @@ function anaSistemleEsitle(kaydetme) {
   if (n && !kaydetme) Store.kaydet('Ana sistemden otomatik eşitleme: ' + n + ' yolcu');
   return n;
 }
-/* Satış bedeli boşsa paketin yolcu tipine göre satış bedeli yazılır (dolu satış bedeli değişmez) */
+/* Satış bedeli boşsa (ya da önceden paketten gelmişse) paketin bedeli yazılır: yolcu tipi ve oda tipine göre.
+   Elle girilmiş (kişiye özel) satış bedeli hiçbir zaman değişmez. */
+const yolcuOdasi = k => (k && k.mekke && k.mekke.oda ? k.mekke : k && k.medine && k.medine.oda ? k.medine : null);
 function paketSatisUygula(k) {
-  if (!k || girildi(k.satis) || !Yetki.var('satis_giris')) return false;
-  const p = (DB().paketler || []).find(x => x.id === k.paketId); const v = paketSatisFiyati(p, k.tip);
+  if (!k || !Yetki.var('satis_giris')) return false;
+  if (girildi(k.satis) && k.satisKaynak !== 'paket') return false;
+  const p = (DB().paketler || []).find(x => x.id === k.paketId); const v = paketSatisFiyati(p, k.tip, yolcuOdasi(k));
   if (v === null) return false;
-  k.satis = v; k.satisPb = p.satisPb || 'USD'; k.kur = Kur.goruntu(); k.kurTarihi = (Kur.son() || {}).tarih || bugun(); k.satisKaynak = 'paket';
+  const pb = p.satisPb || 'USD';
+  if (girildi(k.satis) && yakin(num(k.satis), v) && (k.satisPb || 'USD') === pb) return false;
+  k.satis = v; k.satisPb = pb; k.kur = Kur.goruntu(); k.kurTarihi = (Kur.son() || {}).tarih || bugun(); k.satisKaynak = 'paket';
   return true;
 }
 /* Dekont (depoya yüklenmiş dosya): kısa süreli güvenli bağlantıyla açılır */

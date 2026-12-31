@@ -35,7 +35,7 @@ const SAYFA_AD = { grup: 'Grup Bilgileri', paket: 'Paketler', yolcu: 'Yolcular',
 const yontemCoz = v => { const s = sade(v); if (!s) return ''; if (s.includes('yemek')) return 'yemek'; if (s.includes('oda') || s.includes('gece')) return 'otel'; if (s.includes('arac')) return 'arac'; if (s.includes('adet')) return 'adet'; if (s.includes('gun')) return 'gunluk'; if (s.includes('toplam') || s.includes('anlasma')) return 'toplam'; if (s.includes('kisi')) return 'kisi'; return null; };
 const kalemCoz = v => { const s = sade(v); if (!s) return null; const k = KALEM.find(([key, ad]) => sade(ad) === s || key === s.replace(/ /g, '_')); if (k) return k; const k2 = KALEM.find(([key, ad]) => s.startsWith(sade(ad)) || sade(ad).startsWith(s)); return k2 || null; };
 const sehirCoz = v => { const s = sade(v); return s.startsWith('mek') ? 'mekke' : s.startsWith('med') ? 'medine' : null; };
-const turCoz = v => { const s = sade(v); if (!s) return 'standart'; if (s.startsWith('eko')) return 'ekonomik'; if (s.includes('yurume')) return 'yurume'; if (s.startsWith('stan')) return 'standart'; return 'diger'; };
+const turCoz = v => { const s = sade(v); if (!s) return 'standart'; if (s.startsWith('eko')) return 'ekonomik'; if (s.includes('yurume')) return 'yurume'; if (s.startsWith('stan')) return 'standart'; if (s.startsWith('ozel')) return 'ozel'; return 'diger'; };
 const odaAdi = (oda, kap) => !oda ? '' : oda === 'ozel' ? kap + ' kişilik' : (ODA[oda] || {}).ad || '';
 
 /* ---------- şablon / dolu dosya ---------- */
