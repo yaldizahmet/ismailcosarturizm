@@ -38,7 +38,7 @@ window.__DB.kullanici_rolleri = [{ user_id: 'test-uid', rol: window.__ROL || 'ad
   }
   window.supabase = { createClient: function(){ return {
     from: Q,
-    rpc: function(ad){ return Promise.resolve({ data: ad === 'finans_yetkili_mi' ? window.__FINANS === true : null, error: null }); },
+    rpc: function(ad, a){ (window.__rpc = window.__rpc || []).push({ ad: ad, args: a || null }); return Promise.resolve({ data: ad === 'finans_yetkili_mi' ? window.__FINANS === true : null, error: null }); },
     functions: { invoke: function(ad, o){ var g = o.body; window.__fn.push({ ad: ad, govde: g });
       if (g.islem === 'olustur') { var id = 'rehber-' + window.__fn.length; window.__DB.kullanici_rolleri.push({ user_id: id, rol: 'rehber', ad: g.ad, kullanici_adi: g.kullanici_adi }); return Promise.resolve({ data: { tamam: true, user_id: id }, error: null }); }
       if (g.islem === 'link') return Promise.resolve(/IYI/.test(g.url) ? { data: { lat: 21.4174, lng: 39.8295 }, error: null } : { data: null, error: { message: 'bulunamadı' } });
@@ -239,6 +239,26 @@ with sync_playwright() as p:
     pg.locator('.kafile-duyuru').get_by_role('button', name='Sil').click(); pg.wait_for_timeout(400)
     s_ = [i for i in pg.evaluate('window.__islem') if i['tur'] == 'delete']
     kontrol(len(s_) == 1 and s_[0]['tablo'] == 'kafile_duyurular' and pg.locator('.kafile-duyuru').count() == 0, 'Kafile duyurusu: siliniyor', errs)
+    # ── Toplanma çağrısı (Duyurular sayfasında) ──
+    pg.evaluate("window.__rpc = []")
+    kontrol(pg.is_visible('#toplanmaKart') and pg.locator('.tp-otel').count() >= 1, 'Toplanma çağrısı: Duyurular sayfasında, otel kısayollarıyla')
+    pg.click('#toplanmaKart button:has-text("Toplanma çağrısını gönder")'); pg.wait_for_timeout(200)
+    kontrol(not [r for r in pg.evaluate('window.__rpc') if r['ad'] == 'toplanma_cagir'], 'Toplanma çağrısı: saat/yer boşken gönderilmiyor')
+    pg.select_option('#tp_gun', '1'); pg.fill('#tp_saat', '15:30'); pg.locator('.tp-otel').first.click(); pg.fill('#tp_not', 'İhram <b>giyin</b>')
+    yer_ = pg.input_value('#tp_yer'); kon_ = pg.input_value('#tp_konum')
+    pg.click('#toplanmaKart button:has-text("Toplanma çağrısını gönder")'); pg.wait_for_timeout(500)
+    tr_ = [r for r in pg.evaluate('window.__rpc') if r['ad'] == 'toplanma_cagir']
+    a_ = tr_[0]['args'] if tr_ else {}
+    kontrol(len(tr_) == 1 and yer_.endswith(' lobisi') and kon_ == '0' and a_.get('p_yer') == yer_ and a_.get('p_saat', '').endswith('T15:30:00+03:00')
+            and a_.get('p_lat') == 21.4189 and a_.get('p_lng') == 39.8262 and a_.get('p_aciklama') == 'İhram <b>giyin</b>',
+            'Toplanma çağrısı: yarın 15:30, otel lobisi ve otelin konumuyla sunucuya gidiyor', a_)
+    pg.evaluate("""window.__rpc = []; window.__DB.toplanma_cagrilari = [{ id: 44, kafile_id: window.__DB.kafileler[0].id, saat: new Date(Date.now() + 3600000).toISOString(), yer: 'Lobi <i>x</i>', iptal: false, olusturma: new Date().toISOString() }]""")
+    pg.get_by_role('button', name=re.compile('Gruplar')).first.click(); pg.wait_for_timeout(300)
+    pg.locator('.kafile-item').first.get_by_role('button', name=re.compile('Duyurular')).click(); pg.wait_for_timeout(400)
+    kontrol(pg.locator('.toplanma-aktif').count() == 1 and 'Lobi <i>x</i>' in pg.inner_text('.toplanma-aktif') and pg.locator('.toplanma-aktif i').count() == 0, 'Toplanma çağrısı: aktif çağrı üstte görünüyor (HTML düz yazı)')
+    pg.locator('.toplanma-aktif').get_by_role('button', name='İptal').click(); pg.wait_for_timeout(400)
+    ip_ = [r for r in pg.evaluate('window.__rpc') if r['ad'] == 'toplanma_iptal']
+    kontrol(len(ip_) == 1 and ip_[0]['args'] == {'p_id': 44} and not errs, 'Toplanma çağrısı: iptal ediliyor', [ip_, errs])
     pg.get_by_role('button', name=re.compile('Gruplar')).first.click(); pg.wait_for_timeout(400)
 
     # ── Katılımcılar (oda listesi) ──

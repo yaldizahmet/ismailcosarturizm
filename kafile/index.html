@@ -108,6 +108,14 @@ a{color:#8A6516}
 .paylas-kutu img{width:100%;border-radius:12px;display:block}
 #paylasOnizleme{display:flex;flex-direction:column}
 .bolum-baslik{font-family:var(--ff-b);font-size:20px;font-weight:700;margin-top:6px}
+.dua-liste{display:flex;flex-direction:column;gap:8px}.dua-kat{font-size:13px;font-weight:700;color:var(--soluk);letter-spacing:.5px;text-transform:uppercase;margin-top:4px}
+.dua{background:#fff;border:1px solid var(--cizgi);border-radius:14px;padding:0 14px}.dua[open]{border-color:var(--gold)}
+.dua summary{min-height:50px;display:flex;align-items:center;font-weight:700;font-size:16px;cursor:pointer;list-style:none}.dua summary::-webkit-details-marker{display:none}
+.dua summary::after{content:'›';margin-left:auto;color:var(--soluk);font-size:22px;transition:transform .15s}.dua[open] summary::after{transform:rotate(90deg)}
+.dua-ic{padding:0 0 14px;display:flex;flex-direction:column;gap:6px;font-size:16px;line-height:1.55}.dua-ar{font-size:26px;line-height:1.9;text-align:right;color:var(--navy)}
+.dua-et{font-size:12px;font-weight:700;color:var(--soluk);letter-spacing:1px;text-transform:uppercase;margin-top:4px}.dua-ok{font-style:italic}.dua-not{color:#6b5413;font-size:14px}
+.doviz .secim{margin:0;grid-template-columns:repeat(3,1fr)}.doviz-satir{display:flex;align-items:center;gap:10px}.doviz-satir input{flex:1;min-width:0;font:700 22px var(--ff);padding:10px 12px;border:1.5px solid var(--cizgi);border-radius:12px;color:var(--navy)}
+.doviz-satir span{font-weight:700;font-size:17px;min-width:52px}.doviz-sonuc{font-family:var(--ff-b);font-size:28px;font-weight:700;color:var(--navy)}
 .baslik-satir{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:6px}
 .baslik-satir .bolum-baslik{margin:0}
 .anket-soru{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:4px 0}
@@ -401,7 +409,7 @@ details.tum[open] summary::after{content:'▴'}
   var S = {
     kod: oku('kafile-kod', ''), veri: null, sekme: 'bugun', guncelleme: null, cevrimdisi: false,
     sayac: oku('kafile-sayac', { mod: 'tavaf', tavaf: 0, say: 0 }), valiz: oku('kafile-valiz', {}), gecmis: oku('kafile-gecmis', []),
-    sehirSecim: oku('kafile-sehir', null), mekanlar: oku('kafile-mekanlar', []), rehberSehir: null, kible: null, konumVakit: oku('kafile-konum', null), konumHata: null, bildirim: 'bilinmiyor', yukleIstemi: null, iosIpucu: !oku('kafile-ios-kapat', false)
+    sehirSecim: oku('kafile-sehir', null), mekanlar: oku('kafile-mekanlar', []), dualar: oku('kafile-dualar', []), duaAcik: {}, kur: oku('kafile-kur', null), doviz: { birim: null, tutar: '100', yon: 'yabanci' }, rehberSehir: null, kible: null, konumVakit: oku('kafile-konum', null), konumHata: null, bildirim: 'bilinmiyor', yukleIstemi: null, iosIpucu: !oku('kafile-ios-kapat', false)
   };
 
   // ── veri ──
@@ -1312,6 +1320,7 @@ details.tum[open] summary::after{content:'▴'}
     h += gecmisBolumu();
     h += valizListesi(VALIZ);
     h += '<p class="kucuk-not">Zemzem: Her misafirimiz için 5 litre zemzem tarafımızdan alınıp dönüşte teslim edilir; ayrıca almanıza gerek yok.</p>';
+    h += dualarBolumu() + dovizBolumu();
     var hac = S.veri.tur_turu === 'hac', bag = function (url, ad) { return '<a href="' + SITE + url + '" target="_blank" rel="noopener">' + ad + '<span class="ok" aria-hidden="true">›</span></a>'; };
     h += '<h2 class="bolum-baslik">Faydalı bilgiler</h2><div class="liste">' +
       (hac ? bag('rehber-hac-nasil-yapilir.html', 'Hac nasıl yapılır? Adım adım') + bag('rehber-hac-kayit-kura.html', 'Hac kayıt ve kura süreci') + bag('rehber-hac-valiz-listesi.html', 'Hac valiz listesi (ayrıntılı)')
@@ -1399,6 +1408,7 @@ details.tum[open] summary::after{content:'▴'}
     h += sehirRehberiBolumu();
     h += valizListesi(VALIZ_KULTUR);
     h += '<p class="kucuk-not">İşaretleriniz telefonda saklanır; uygulama kapansa da kaybolmaz.</p>';
+    h += dovizBolumu();
     h += '<h2 class="bolum-baslik">Faydalı bilgiler</h2><div class="liste">' +
       (balkanMi() ? '<a href="' + SITE + 'rehber-balkan-turu.html" target="_blank" rel="noopener">Balkan turuna giderken: vize, para, sınır geçişleri<span class="ok" aria-hidden="true">›</span></a>' : '') +
       '<a href="' + SITE + 'rehber-kultur-turu-valiz-listesi.html" target="_blank" rel="noopener">Kültür turu valiz listesi (ayrıntılı)<span class="ok" aria-hidden="true">›</span></a>' +
@@ -1406,6 +1416,74 @@ details.tum[open] summary::after{content:'▴'}
       '<a href="' + SITE + 'sss.html" target="_blank" rel="noopener">Sıkça sorulan sorular<span class="ok" aria-hidden="true">›</span></a>' +
       '<a href="' + esc(yorumLink()) + '" target="_blank" rel="noopener" class="yorum-satir">⭐ Google\'da yorum yapın<span class="ok" aria-hidden="true">›</span></a></div>';
     return h + '</div>';
+  }
+
+
+  // ── Dualar (ofisin yönetici panelinden girdiği, yayındaki metinler; telefonda saklanır, internetsiz açılır) ──
+  var DUA_KAT = { tavaf: 'Tavaf', say: 'Sa\'y', ziyaret: 'Ziyaret', hac: 'Hac günleri', genel: 'Genel' };
+  function dualariGetir() {
+    if (dualariGetir.yuk) return;
+    dualariGetir.yuk = true;
+    fetch(SB_URL + '/rest/v1/dualar?select=id,kategori,baslik,arapca,okunus,anlam,aciklama,tur_turleri,sira&yayinda=eq.true&order=kategori.asc,sira.asc', { headers: { 'apikey': SB_KEY, 'Authorization': 'Bearer ' + SB_KEY }, cache: 'no-store' })
+      .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+      .then(function (l) { if (!Array.isArray(l)) return; var once = JSON.stringify(S.dualar); S.dualar = l; yaz('kafile-dualar', l); if (S.sekme === 'rehber' && once !== JSON.stringify(l)) ciz(); })
+      .catch(function () {}).then(function () { setTimeout(function () { dualariGetir.yuk = false; }, 300000); });
+  }
+  function dualarBolumu() {
+    dualariGetir();
+    var tip = S.veri.tur_turu === 'hac' ? 'hac' : 'umre';
+    var l = (S.dualar || []).filter(function (d) { return (d.tur_turleri || []).indexOf(tip) >= 0; });
+    if (!l.length) return '';
+    var h = '<h2 class="bolum-baslik">Dualar</h2><div class="dua-liste">';
+    Object.keys(DUA_KAT).forEach(function (k) {
+      var g = l.filter(function (d) { return d.kategori === k; });
+      if (!g.length) return;
+      h += '<div class="dua-kat">' + esc(DUA_KAT[k]) + '</div>';
+      g.forEach(function (d) {
+        h += '<details class="dua" data-dua="' + d.id + '"' + (S.duaAcik[d.id] ? ' open' : '') + '><summary>' + esc(d.baslik) + '</summary><div class="dua-ic">' +
+          (d.aciklama ? '<div class="dua-not">' + esc(d.aciklama) + '</div>' : '') +
+          (d.arapca ? '<div class="dua-ar" dir="rtl" lang="ar">' + esc(d.arapca) + '</div>' : '') +
+          (d.okunus ? '<div class="dua-et">Okunuşu</div><div class="dua-ok">' + esc(d.okunus) + '</div>' : '') +
+          (d.anlam ? '<div class="dua-et">Anlamı</div><div>' + esc(d.anlam) + '</div>' : '') + '</div></details>';
+      });
+    });
+    return h + '</div>';
+  }
+
+  // ── Döviz hesaplayıcı: kur Frankfurter'dan (anahtarsız, günlük). Riyal dolara sabit: 1 USD = 3,75 SAR ──
+  var DOVIZ = { SAR: 'Riyal', EUR: 'Euro', USD: 'Dolar' };
+  function kurGetir() {
+    if (kurGetir.yuk || (S.kur && Date.now() - S.kur.alindi < 6 * 3600e3)) return;
+    kurGetir.yuk = true;
+    fetch('https://api.frankfurter.dev/v1/latest?base=USD&symbols=TRY,EUR', { cache: 'no-store' })
+      .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+      .then(function (j) { if (!j || !j.rates || !j.rates.TRY) return; var ilk = !S.kur; S.kur = { tarih: j.date, TRY: j.rates.TRY, EUR: j.rates.EUR, alindi: Date.now() }; yaz('kafile-kur', S.kur); if (S.sekme === 'rehber') { if (ilk) ciz(); else dovizGuncelle(); } })
+      .catch(function () {}).then(function () { setTimeout(function () { kurGetir.yuk = false; }, 60000); });
+  }
+  function dovizBirim() { return S.doviz.birim || (kutsalMi() ? 'SAR' : 'EUR'); }
+  function tlKarsilik(b) { var k = S.kur; if (!k) return 0; return b === 'USD' ? k.TRY : b === 'SAR' ? k.TRY / 3.75 : k.TRY / k.EUR; }
+  function sayiYaz(n) { return n.toLocaleString('tr-TR', { maximumFractionDigits: 2, minimumFractionDigits: n % 1 ? 2 : 0 }); }
+  function dovizHesap() {
+    var b = dovizBirim(), kar = tlKarsilik(b), n = parseFloat(String(S.doviz.tutar).replace(/\./g, '').replace(',', '.')) || 0;
+    var y = S.doviz.yon === 'tl', sonuc = y ? (kar ? n / kar : 0) : n * kar;
+    return { b: b, kar: kar, sonuc: sonuc, birimAd: y ? 'TL' : DOVIZ[b], sonucAd: y ? DOVIZ[b] : 'TL' };
+  }
+  function dovizBolumu() {
+    kurGetir();
+    var b = dovizBirim(), h = '<h2 class="bolum-baslik">Döviz hesaplayıcı</h2><div class="kart doviz">';
+    h += '<div class="secim" role="group" aria-label="Para birimi">' + Object.keys(DOVIZ).map(function (k) { return '<button type="button" data-eylem="doviz-birim" data-birim="' + k + '" aria-pressed="' + (k === b) + '">' + DOVIZ[k] + '</button>'; }).join('') + '</div>';
+    if (!S.kur) return h + '<p class="kucuk-not" style="margin:0">Güncel kur alınıyor… İnternet yoksa bağlantı gelince görünür.</p></div>';
+    var x = dovizHesap();
+    h += '<div class="doviz-satir"><input id="dvTutar" type="text" inputmode="decimal" value="' + esc(S.doviz.tutar) + '" aria-label="Tutar" autocomplete="off"><span id="dvBirimAd">' + x.birimAd + '</span></div>';
+    h += '<button type="button" class="btn-ince" data-eylem="doviz-yon" style="align-self:flex-start">⇅ Yönü değiştir</button>';
+    h += '<div class="doviz-sonuc" id="dvSonuc" aria-live="polite">= ' + sayiYaz(x.sonuc) + ' ' + x.sonucAd + '</div>';
+    h += '<p class="kucuk-not" style="margin:0" id="dvNot">1 ' + DOVIZ[b] + ' ≈ ' + sayiYaz(x.kar) + ' TL · ' + esc(String(S.kur.tarih).split('-').reverse().join('.')) + ' tarihli referans kur. Döviz bürosu ve bankalarda fiyat biraz farklı olur.</p>';
+    return h + '</div>';
+  }
+  function dovizGuncelle() { // yazarken ekranı baştan çizmeden yalnızca sonucu yenile (klavye kapanmasın)
+    var x = dovizHesap(), so = $('dvSonuc'), no = $('dvNot');
+    if (so) so.textContent = '= ' + sayiYaz(x.sonuc) + ' ' + x.sonucAd;
+    if (no && S.kur) no.textContent = '1 ' + DOVIZ[x.b] + ' ≈ ' + sayiYaz(x.kar) + ' TL · ' + String(S.kur.tarih).split('-').reverse().join('.') + ' tarihli referans kur. Döviz bürosu ve bankalarda fiyat biraz farklı olur.';
   }
 
   // ── Şehir rehberi (kültür turları): grubun otel şehirlerine göre gezilecek yerler ve yeme-içme ──
@@ -1776,6 +1854,8 @@ details.tum[open] summary::after{content:'▴'}
       titret(); ciz(); yrGonder();
       return;
     }
+    if (ey === 'doviz-birim') { S.doviz.birim = t.getAttribute('data-birim'); ciz(); return; }
+    if (ey === 'doviz-yon') { var dx = dovizHesap(); S.doviz.yon = S.doviz.yon === 'tl' ? 'yabanci' : 'tl'; if (dx.sonuc) S.doviz.tutar = String(Math.round(dx.sonuc * 100) / 100).replace('.', ','); ciz(); return; }
     if (ey === 'mod-tavaf' || ey === 'mod-say') { sc.mod = ey.slice(4); if (t.id === 'saygec' && (sc.say || 0) >= 7) { sc.say = 0; delete sc.kayit_say; } yaz('kafile-sayac', sc); ciz(); }
     else if (ey === 'arttir') {
       if ((sc[mod] || 0) >= 7) return;
@@ -1849,6 +1929,13 @@ details.tum[open] summary::after{content:'▴'}
     else if (ey === 'ios-kapat') { S.iosIpucu = false; yaz('kafile-ios-kapat', true); ciz(); }
     else if (ey === 'yukle' && S.yukleIstemi) { S.yukleIstemi.prompt(); S.yukleIstemi.userChoice.finally(function () { S.yukleIstemi = null; ciz(); }); }
   });
+  document.addEventListener('input', function (e) {
+    if (e.target && e.target.id === 'dvTutar') { S.doviz.tutar = e.target.value; dovizGuncelle(); }
+  });
+  document.addEventListener('toggle', function (e) {
+    var d = e.target && e.target.getAttribute && e.target.getAttribute('data-dua');
+    if (d != null) { if (e.target.open) S.duaAcik[d] = 1; else delete S.duaAcik[d]; }
+  }, true);
   document.addEventListener('change', function (e) {
     if (e.target.classList && e.target.classList.contains('paylas-dosya')) { var mf = mekanBul(e.target.getAttribute('data-id')), df = e.target.files && e.target.files[0]; if (mf && df) fotoPaylas(mf, df); return; }
     var x = e.target.getAttribute && e.target.getAttribute('data-valiz');

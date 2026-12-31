@@ -1335,18 +1335,70 @@ function yrCiz() {
     ${tablo}
     <div class="card" style="font-size:12.5px;color:#777;line-height:1.6">Her doğru cevap 10 puan. Eşit puanda o puana önce ulaşan üstte. “Kayıtlı” misafirler kullanıcı adıyla giriş yapanlardır; adları kayıttaki addır. “Takma ad” olanlar giriş yapmadan oynayıp kendi yazdıkları adla görünür, kim olduklarını sistem bilemez. Bu ekran yalnızca ofiste görünür; misafirler uygulamada yalnızca kendi gruplarının sıralamasını görür.</div>`;
 }
+// ── Toplanma çağrısı: saat + yer (+ otel konumu). Sunucu kaydı yapar ve bildirimli duyuru ekler (web + mobil bildirim mevcut düzenle gider).
+// Mobil uygulamada misafirin Bugün ekranında geri sayımla görünür. Mobil yönetici panelindeki "Toplanma çağrısı" ile aynı.
+function toplanmaOtelleri(k) { return (k.oteller || []).filter(o => o && o.ad); }
+function toplanmaKonumlu(o) { return o && o.lat != null && o.lat !== '' && isFinite(+o.lat) && isFinite(+o.lng) && (+o.lat || +o.lng); }
+function toplanmaSaatYaz(iso) { const d = new Date(new Date(iso).getTime() + 3 * 3600e3).toISOString(); return d.slice(8, 10) + '.' + d.slice(5, 7) + ' ' + d.slice(11, 16); }
+function toplanmaKartHtml(k, cagrilar) {
+  const ot = toplanmaOtelleri(k), simdi = Date.now();
+  const aktif = cagrilar.filter(c => !c.iptal && Date.parse(c.saat) > simdi - 1800e3);
+  return `<div class="card" id="toplanmaKart"><h3>📣 Toplanma çağrısı</h3>
+    <p style="font-size:13px;color:#666;margin:-4px 0 10px">Saat ve yer yazın; grubun telefonlarına bildirim gider, aşağıdaki duyurulara da eklenir. Mobil uygulamada misafirin Bugün ekranında geri sayımla ve haritayla çıkar.</p>
+    ${aktif.length ? `<div style="background:#fff8e6;border:1px solid #f0d58a;border-radius:8px;padding:8px 12px;margin-bottom:10px;font-size:13.5px">${aktif.map(c => `<div class="toplanma-aktif" style="display:flex;justify-content:space-between;gap:8px;align-items:center;padding:3px 0"><span>⏰ <b>${toplanmaSaatYaz(c.saat)}</b> · ${esc(c.yer)}</span><button class="btn btn-sil-hafif" onclick="toplanmaIptal('${k.id}', ${+c.id})">İptal</button></div>`).join('')}</div>` : ''}
+    <div class="form-row">
+      <div class="form-group"><label>Gün</label><select id="tp_gun"><option value="0">Bugün</option><option value="1">Yarın</option></select></div>
+      <div class="form-group"><label>Saat (Türkiye/Suudi saati)</label><input id="tp_saat" type="time"></div>
+    </div>
+    <div class="form-group"><label>Toplanma yeri</label><input id="tp_yer" maxlength="120" placeholder="Ör. Otel lobisi, Babüsselam kapısı önü"></div>
+    ${ot.length ? `<div style="display:flex;gap:6px;flex-wrap:wrap;margin:-4px 0 10px">${ot.map((o, i) => `<button type="button" class="btn btn-hafif tp-otel" onclick="toplanmaOtelSec(${i})">🏨 ${esc(o.ad)} lobisi</button>`).join('')}</div>` : ''}
+    <div class="form-group"><label>Haritada konum (isteğe bağlı)</label><select id="tp_konum"><option value="">Konum yok</option>${ot.map((o, i) => toplanmaKonumlu(o) ? `<option value="${i}">${esc(o.ad)} (otelin konumu)</option>` : '').join('')}</select></div>
+    <div class="form-group"><label>Not (isteğe bağlı)</label><input id="tp_not" maxlength="500" placeholder="Ör. İhramlarınızı giymiş olun."></div>
+    <button class="btn btn-gold" onclick="toplanmaGonder('${k.id}')">📣 Toplanma çağrısını gönder</button></div>`;
+}
+let TP_OTELLER = [];
+function toplanmaOtelSec(i) {
+  const o = TP_OTELLER[i]; if (!o) return;
+  document.getElementById('tp_yer').value = o.ad + ' lobisi';
+  if (toplanmaKonumlu(o)) document.getElementById('tp_konum').value = String(i);
+}
+async function toplanmaGonder(kafileId) {
+  const saat = document.getElementById('tp_saat').value, yer = document.getElementById('tp_yer').value.trim();
+  if (!/^\d{2}:\d{2}$/.test(saat)) { toast('❌ Saati seçin', 'error'); return; }
+  if (!yer) { toast('❌ Toplanma yerini yazın', 'error'); return; }
+  const gun = +document.getElementById('tp_gun').value;
+  const bugun = new Date(Date.now() + 3 * 3600e3).toISOString().slice(0, 10);
+  const d = new Date(bugun + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + gun);
+  const iso = d.toISOString().slice(0, 10) + 'T' + saat + ':00+03:00';
+  if (Date.parse(iso) < Date.now() - 5 * 60000) { toast('❌ Bu saat geçmiş. "Yarın"ı seçin ya da saati düzeltin.', 'error'); return; }
+  const ki = document.getElementById('tp_konum').value, o = ki !== '' ? TP_OTELLER[+ki] : null;
+  if (!confirm(`${gun ? 'Yarın' : 'Bugün'} ${saat} · ${yer}\n\nGrubun telefonlarına bildirim gidecek. Gönderilsin mi?`)) return;
+  const { error } = await sb.rpc('toplanma_cagir', { p_kafile: kafileId, p_saat: iso, p_yer: yer, p_lat: o ? +o.lat : null, p_lng: o ? +o.lng : null, p_aciklama: document.getElementById('tp_not').value.trim() || null });
+  if (error) { toast('❌ Gönderilemedi: ' + error.message, 'error'); return; }
+  toast('✅ Toplanma çağrısı gönderildi', 'success'); kafileDuyurular(kafileId);
+}
+async function toplanmaIptal(kafileId, id) {
+  if (!confirm('Bu toplanma çağrısı misafirlerin ekranından kalksın mı?\n\nGönderilmiş bildirim geri alınamaz; gerekirse yeni bir duyuru yazın.')) return;
+  const { error } = await sb.rpc('toplanma_iptal', { p_id: id });
+  if (error) { toast('❌ ' + error.message, 'error'); return; }
+  toast('✅ İptal edildi', 'success'); kafileDuyurular(kafileId);
+}
+
 async function kafileDuyurular(id) {
   const el = document.getElementById('sayfa-kafile');
   el.innerHTML = '<div class="loading">⏳ Yükleniyor...</div>';
-  const [{ data: k }, { data: liste }, { data: aboneler }] = await Promise.all([
+  const [{ data: k }, { data: liste }, { data: aboneler }, { data: cagrilar }] = await Promise.all([
     sb.from('kafileler').select('*').eq('id', id).single(),
     sb.from('kafile_duyurular').select('*').eq('kafile_id', id).order('olusturma', { ascending: false }),
-    sb.from('bildirim_abonelikleri').select('id').eq('kafile_id', id)
+    sb.from('bildirim_abonelikleri').select('id').eq('kafile_id', id),
+    sb.from('toplanma_cagrilari').select('*').eq('kafile_id', id).order('olusturma', { ascending: false })
   ]);
   const aboneSayisi = (aboneler || []).length;
   if (!k) { toast('❌ Grup okunamadı', 'error'); renderKafileler(); return; }
+  TP_OTELLER = toplanmaOtelleri(k);
   el.innerHTML = `
     <div class="header"><h2>📢 ${esc(k.ad)} – Duyurular</h2><button class="btn btn-navy" onclick="renderKafileler()">← Gruplar</button></div>
+    ${toplanmaKartHtml(k, cagrilar || [])}
     <div class="card"><h3>Yeni duyuru</h3>
       <div class="form-row">
         <div class="form-group"><label>Başlık</label><input id="kd_baslik" placeholder="Medine'ye hareket"></div>

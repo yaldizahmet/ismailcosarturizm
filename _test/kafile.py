@@ -302,6 +302,8 @@ with sync_playwright() as p:
     kontrol(c.__mekan_istek and 'yayinda=eq.true' in c.__mekan_istek[0] and 'Şehir rehberi' in m and 'Sarı Tabya' in m and 'Željo' in m and 'Mostar Köprüsü' not in m
             and m.index('Sarı Tabya') < m.index('powerbank'), 'Şehir rehberi: kültür turunda en üstte; otel şehri (Saraybosna) mekanları, başka şehir yok', errs)
     kontrol(pg.locator('.sehir-sec').count() == 0 and pg.locator('.mekan').count() == 2, 'Şehir rehberi: tek şehirde şehir seçici yok, 2 mekan')
+    kontrol(pg.get_attribute('[data-eylem="doviz-birim"][data-birim="EUR"]', 'aria-pressed') == 'true' and pg.locator('details.dua').count() == 0 and 'Dualar' not in pg.inner_text('#ekran'),
+            'Kültür turu: döviz hesaplayıcı Euro seçili geliyor; dualar bölümü yok')
     h1 = pg.get_attribute('.mekan[data-mekan="1"] a', 'href'); h2 = pg.get_attribute('.mekan[data-mekan="2"] a', 'href')
     kontrol(h1.endswith('Zuta%20Tabija') and h2.startswith('https://www.google.com/maps/search/?api=1&query=') and 'Saraybosna' in unquote(h2), 'Şehir rehberi: "Haritada aç" Google Haritalar bağlantısı (yoksa ad+şehirle arama)')
     kontrol(pg.evaluate('!window.__xss') and '<img' in pg.inner_text('.mekan[data-mekan="2"]'), 'Güvenlik: mekan açıklamasındaki HTML çalışmıyor')
@@ -902,6 +904,45 @@ with sync_playwright() as p:
     _c = c.new_page(); _c.goto(URL + '#TEST-ABCDE', wait_until='domcontentloaded'); _c.wait_for_timeout(600); _c.click('#biletKarti'); _c.wait_for_timeout(300)
     _c.fill('#grSifre', 'x'); _c.click('.sifre-goster[data-hedef="grSifre"]')
     kontrol(_c.get_attribute('#grSifre', 'type') == 'text' and _c.get_attribute('#grKullanici', 'autocomplete') == 'off', 'Biletlerim formu: şifre göster çalışıyor, kullanıcı adında öneri kapalı'); _c.close()
+    c.close()
+
+    # ── Rehber: Dualar ve döviz hesaplayıcı (umre) ──
+    DUALAR = [
+      {'id': 1, 'kategori': 'tavaf', 'baslik': 'Tavafa başlarken', 'arapca': 'بِسْمِ اللّٰهِ', 'okunus': 'Bismillahi', 'anlam': 'Allah adıyla <img src=x onerror=window.__xss2=1>', 'aciklama': 'Hacerü\'l-Esved hizasında', 'tur_turleri': ['umre', 'hac'], 'sira': 10},
+      {'id': 2, 'kategori': 'say', 'baslik': "Safa tepesinde", 'arapca': None, 'okunus': 'Okunuş', 'anlam': None, 'aciklama': None, 'tur_turleri': ['umre'], 'sira': 10},
+      {'id': 3, 'kategori': 'hac', 'baslik': 'Arafat duası', 'arapca': None, 'okunus': None, 'anlam': 'Yalnız hac', 'aciklama': None, 'tur_turleri': ['hac'], 'sira': 10}]
+    c = baglam(b); errs = []
+    c.__dua_istek = []; c.__kur = {'ok': True}
+    c.route('**/rest/v1/dualar**', lambda route, req: (c.__dua_istek.append(req.url), route.fulfill(status=200, body=json.dumps(DUALAR), headers={'content-type': 'application/json', 'access-control-allow-origin': '*'})))
+    c.route('https://api.frankfurter.dev/**', lambda route, req: route.fulfill(status=200, body=json.dumps({'base': 'USD', 'date': '2026-11-11', 'rates': {'TRY': 37.5, 'EUR': 0.9}}), headers={'content-type': 'application/json', 'access-control-allow-origin': '*'}) if c.__kur['ok'] else route.abort())
+    pg = sayfa(c, errs, URL + '#TEST-ABCDE')
+    pg.click('.alt-menu [data-sekme="rehber"]'); pg.wait_for_timeout(600)
+    m = pg.inner_text('#ekran')
+    kontrol(c.__dua_istek and 'yayinda=eq.true' in c.__dua_istek[0] and pg.locator('details.dua').count() == 2 and 'Arafat duası' not in m and 'Tavaf' in m and "Sa'y" in m,
+            'Dualar: yalnızca yayındaki ve bu tur tipindeki (umre) dualar, bölüm başlıklarıyla', m[:0])
+    kontrol(m.index('Dualar') < m.index('Faydalı bilgiler') and pg.locator('details.dua[open]').count() == 0, 'Dualar: Faydalı bilgilerden önce, kapalı geliyor')
+    pg.click('details.dua[data-dua="1"] summary'); pg.wait_for_timeout(150)
+    ic = pg.inner_text('details.dua[data-dua="1"]')
+    kontrol('بِسْمِ اللّٰهِ' in ic and 'Bismillahi' in ic and 'onerror' in ic and pg.locator('details.dua img').count() == 0 and not pg.evaluate('window.__xss2') and pg.get_attribute('.dua-ar', 'dir') == 'rtl',
+            'Dualar: dokununca Arapça (sağdan sola), okunuş ve anlam açılıyor; HTML düz yazı', ic.replace('\n', ' | ')[:120])
+    # döviz: umrede Riyal seçili, kur 37,5/3,75 = 10 TL
+    kontrol(pg.get_attribute('[data-eylem="doviz-birim"][data-birim="SAR"]', 'aria-pressed') == 'true' and '= 1.000 TL' in pg.inner_text('#dvSonuc') and '1 Riyal ≈ 10 TL' in pg.inner_text('#dvNot'),
+            'Döviz: umrede Riyal seçili, 100 Riyal = 1.000 TL (1 USD = 3,75 SAR)', pg.inner_text('#dvSonuc'))
+    pg.click('#dvTutar'); pg.fill('#dvTutar', ''); pg.type('#dvTutar', '250,5'); pg.wait_for_timeout(100)
+    kontrol(pg.evaluate("document.activeElement && document.activeElement.id") == 'dvTutar' and '= 2.505 TL' in pg.inner_text('#dvSonuc'), 'Döviz: yazarken sonuç anında değişiyor, klavye kapanmıyor', pg.inner_text('#dvSonuc'))
+    pg.click('details.dua[data-dua="2"] summary'); pg.wait_for_timeout(100)
+    pg.click('[data-eylem="doviz-birim"][data-birim="EUR"]'); pg.wait_for_timeout(150)
+    kontrol('1 Euro ≈ 41,67 TL' in pg.inner_text('#dvNot') and pg.locator('details.dua[open]').count() == 2, 'Döviz: Euro seçilince kur değişiyor; açık dualar ekran yenilenince kapanmıyor', pg.inner_text('#dvNot'))
+    pg.click('[data-eylem="doviz-birim"][data-birim="USD"]'); pg.fill('#dvTutar', '100'); pg.click('[data-eylem="doviz-yon"]'); pg.wait_for_timeout(150)
+    kontrol(pg.input_value('#dvTutar') == '3750' and pg.inner_text('#dvBirimAd') == 'TL' and '= 100 Dolar' in pg.inner_text('#dvSonuc'), 'Döviz: "Yönü değiştir" TL → Dolar hesabına geçiyor, tutarı taşıyor', pg.inner_text('#dvSonuc'))
+    kontrol(not tasma(pg) and not errs, 'Dualar/Döviz: telefonda taşma yok, hata yok', errs)
+    c.close()
+    # internet yok / kur alınamadı, dua yok: bölümler sessizce idare ediyor
+    c = baglam(b); errs = []; pg = sayfa(c, errs, URL + '#TEST-ABCDE')
+    pg.click('.alt-menu [data-sekme="rehber"]'); pg.wait_for_timeout(500)
+    m = pg.inner_text('#ekran')
+    kontrol(pg.locator('details.dua').count() == 0 and 'Dualar' not in m and 'Güncel kur alınıyor' in m and pg.locator('#dvTutar').count() == 0 and not errs,
+            'Dualar/Döviz: dua yokken bölüm gizli; kur alınamazsa bekleme notu, hata yok', errs)
     c.close()
     b.close()
 
