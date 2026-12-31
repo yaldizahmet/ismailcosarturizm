@@ -50,6 +50,10 @@ echo "▶ Finans V1.5 test sayfası (admin-finans-test.html)"
 python3 _test/finans_v15.py 2>&1 | grep -E "^(✓|✗|===)"
 FINANS15=${PIPESTATUS[0]}
 
+echo "▶ Yeni finans modülü V2 (admin-finans-v2, misafir paket bilgisi; veritabanı testleri için: bash _finans/v2/test/hepsini-calistir.sh)"
+SQL_ATLA=1 bash _finans/v2/test/hepsini-calistir.sh 2>&1 | grep -E "^(==|TOPLAM|===|KALDI|✗)"
+FINANS2=${PIPESTATUS[0]}
+
 echo "▶ Kafile uygulaması (kafile/)"
 python3 _test/kafile.py 2>&1 | grep -E "^(✓|✗|===)"
 KAFILE=${PIPESTATUS[0]}
@@ -63,4 +67,4 @@ python3 _test/sayac.py 2>&1 | grep -E "^(✓|✗|===)"
 SAYAC=${PIPESTATUS[0]}
 
 echo
-if [ -z "$SORUN" ] && [ "$FORM" = 0 ] && [ "$ADMIN" = 0 ] && [ "$FINANS" = 0 ] && [ "$FINANS15" = 0 ] && [ "$KAFILE" = 0 ] && [ "$YORUM" = 0 ] && [ "$SAYAC" = 0 ]; then echo "=== SONUÇ: TEMİZ — yayına alınabilir"; exit 0; else echo "=== SONUÇ: SORUN VAR — yayına almadan önce düzelt"; exit 1; fi
+if [ -z "$SORUN" ] && [ "$FORM" = 0 ] && [ "$ADMIN" = 0 ] && [ "$FINANS" = 0 ] && [ "$FINANS15" = 0 ] && [ "$FINANS2" = 0 ] && [ "$KAFILE" = 0 ] && [ "$YORUM" = 0 ] && [ "$SAYAC" = 0 ]; then echo "=== SONUÇ: TEMİZ — yayına alınabilir"; exit 0; else echo "=== SONUÇ: SORUN VAR — yayına almadan önce düzelt"; exit 1; fi

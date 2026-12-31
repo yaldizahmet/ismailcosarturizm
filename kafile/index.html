@@ -603,7 +603,7 @@ details.tum[open] summary::after{content:'▴'}
   function kafiledenCik() {
     if (!confirm('Bu telefondan gruptan çıkılsın mı? Tekrar girmek için kodu yeniden girmeniz gerekir.')) return;
     bildirimKapat(true);
-    sil('kafile-kisi-' + S.kod); sil('kafile-bilet-' + S.kod);
+    sil('kafile-kisi-' + S.kod); sil('kafile-bilet-' + S.kod); sil('kafile-paket-' + S.kod);
     sil('kafile-veri-' + S.kod); sil('kafile-kod'); S.kod = ''; S.veri = null; $('kodKutu').value = ''; girisGoster();
   }
 
@@ -627,7 +627,44 @@ details.tum[open] summary::after{content:'▴'}
       if (S.yeniKisi) { var y = r.filter(function (x) { return x.erisim === S.yeniKisi; })[0]; S.yeniKisi = null; if (y) bildir('Kişisel bağlantınız eklendi: ' + y.ad); }
       if (S.sekme === 'bugun' || S.sekme === 'biletler') ciz();
       yarismaYukle();
+      paketYenile();
     }).catch(function () {});
+  }
+  // ── Paketim: kişisel bağlantıyla yalnız kendi paketinin oteli, tarihleri, uçuşu ve programı (sunucu: misafir_paketim) ──
+  // Fiyat/maliyet bilgisi gelmez. Fonksiyon kurulmamışsa ya da internet yoksa sessizce atlanır; eski ekranlar aynen çalışır.
+  function paketKayit() { var k = oku('kafile-paket-' + S.kod, null); return k && Array.isArray(k.liste) ? k : null; }
+  function paketYenile() {
+    var l = kisiler(); if (!S.kod || !l.length) return Promise.resolve();
+    return rpc('misafir_paketim', { p_kod: S.kod, p_erisim: l }).then(function (r) {
+      if (!Array.isArray(r)) return;
+      var once = JSON.stringify((paketKayit() || {}).liste || null);
+      yaz('kafile-paket-' + S.kod, { liste: r, zaman: Date.now() });
+      if (once !== JSON.stringify(r) && (S.sekme === 'bugun' || S.sekme === 'biletler')) ciz();
+    }).catch(function () {});
+  }
+  function kisiPaketi(erisim) { var k = paketKayit(); return k ? k.liste.filter(function (x) { return x.erisim === erisim; })[0] || null : null; }
+  function paketProgramlari() { // bu telefondaki kişilerin paketlerine ait program satırları (tekrarsız)
+    var k = paketKayit(), d = [], gor = {};
+    if (k) k.liste.forEach(function (x) { (x.program || []).forEach(function (p) { var a = p.tarih + '|' + (p.saat || '') + '|' + p.baslik; if (!gor[a]) { gor[a] = 1; d.push(p); } }); });
+    return d;
+  }
+  function paketKarti(x) {
+    var pk = kisiPaketi(x.erisim); if (!pk || !pk.paket) return '';
+    var p = pk.paket, h = '<section class="kart kisi-paket" style="margin-bottom:10px"><div class="kart-etiket">📦 Paketiniz</div><div style="font-size:17px;font-weight:700;margin-bottom:6px">' + esc(p.ad || '') + (p.sure ? ' <span style="font-weight:400;font-size:14px;color:var(--yazi2)">· ' + esc(String(p.sure)) + ' gün</span>' : '') + '</div>';
+    ['mekke', 'medine'].forEach(function (s) {
+      var o = p[s] || {}, ot = o.otel || null; if (!ot && !o.giris) return;
+      h += '<div style="padding:6px 0;border-top:1px solid var(--cizgi, #eee)"><div style="font-size:15px"><b>' + (s === 'mekke' ? 'Mekke' : 'Medine') + '</b>' + (ot ? ' · ' + esc(ot.ad) : '') + '</div>' +
+        (o.giris ? '<div style="font-size:14px;color:var(--yazi2)">' + esc(tarihYaz(o.giris)) + (o.cikis ? ' – ' + esc(tarihYaz(o.cikis)) : '') + (o.odaNo ? ' · Oda ' + esc(o.odaNo) : '') + '</div>' : '') +
+        (ot && ot.adres ? '<div style="font-size:13px;color:var(--yazi2)">' + esc(ot.adres) + '</div>' : '') + (ot && ot.adresAr ? '<div style="font-size:13px;color:var(--yazi2)" dir="rtl">' + esc(ot.adresAr) + '</div>' : '') +
+        (ot && ot.konum ? '<a href="' + esc(ot.konum) + '" target="_blank" rel="noopener" style="font-size:14px">📍 Haritada aç</a>' : '') + (ot && ot.telefon ? ' <a href="tel:' + esc(String(ot.telefon).replace(/[^0-9+]/g, '')) + '" style="font-size:14px;margin-left:10px">📞 ' + esc(ot.telefon) + '</a>' : '') + '</div>';
+    });
+    [['gidisUcusu', '✈️ Gidiş'], ['donusUcusu', '✈️ Dönüş']].forEach(function (u) {
+      var f = p[u[0]] || {}; if (!f.no && !f.tarih) return;
+      h += '<div style="padding:6px 0;border-top:1px solid var(--cizgi, #eee);font-size:15px"><b>' + u[1] + '</b> ' + esc([f.no, f.guzergah].filter(Boolean).join(' · ')) +
+        '<div style="font-size:14px;color:var(--yazi2)">' + (f.tarih ? esc(tarihYaz(f.tarih)) : '') + (f.kalkis ? ' · ' + esc(f.kalkis) + (f.varis ? ' → ' + esc(f.varis) : '') : '') + '</div></div>';
+    });
+    if ((p.hizmetler || []).length) h += '<div style="padding:6px 0;border-top:1px solid var(--cizgi, #eee);font-size:14px;color:var(--yazi2)">Paketinize dahil: ' + p.hizmetler.map(esc).join(', ') + '</div>';
+    return h + '</section>';
   }
   function tumBiletler() {
     var k = biletKayit(), d = [];
@@ -705,6 +742,7 @@ details.tum[open] summary::after{content:'▴'}
     k.liste.forEach(function (x) {
       h += '<section class="bilet-kisi" style="margin-bottom:22px"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin:0 2px 8px"><h2 style="margin:0;font-size:19px">' + esc(x.ad) + '</h2>' +
         (x.cocuk ? '<span style="font-size:13px;color:var(--yazi2)">👥 Sizinle birlikte</span>' : l.length < 2 ? '' : '<button type="button" class="cikis" style="padding:0;min-height:0;font-size:13px" data-eylem="kisi-kaldir" data-erisim="' + esc(x.erisim) + '">Bu telefondan kaldır</button>') + '</div>';
+      h += paketKarti(x);
       var odalar = kisiOdalari(x);
       if (odalar.length) h += '<section class="kart kisi-oda" style="margin-bottom:10px"><div class="kart-etiket">🏨 Odanız</div>' + odalar.map(function (o) {
         return '<div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px;padding:4px 0"><span style="font-size:15px;color:var(--yazi2)">' + esc(o.sehir || 'Otel') + (o.otel ? ' · ' + esc(o.otel) : '') + '</span>' +
@@ -859,7 +897,13 @@ details.tum[open] summary::after{content:'▴'}
     return '<div class="uyari-serit" role="status">İnternet yok. ' + (z ? 'Son güncelleme: ' + esc(z) + '.' : '') + ' Bağlantı gelince bilgiler kendiliğinden yenilenir.</div>';
   }
 
-  function programListesi() { return ((S.veri && S.veri.program) || []).filter(function (p) { return p && p.baslik; }); }
+  function programListesi() {
+    var l = ((S.veri && S.veri.program) || []).filter(function (p) { return p && p.baslik; });
+    var ek = paketProgramlari(); if (!ek.length) return l;   // kişisel bağlantı yoksa yalnız grubun ortak programı
+    var var_ = {}; l.forEach(function (p) { var_[p.tarih + '|' + (p.saat || '') + '|' + p.baslik] = 1; });
+    return l.concat(ek.filter(function (p) { return !var_[p.tarih + '|' + (p.saat || '') + '|' + p.baslik]; }))
+      .sort(function (a, b) { return ((a.tarih || '') + (a.saat || '')).localeCompare((b.tarih || '') + (b.saat || '')); });
+  }
 
   // ── İlk girişte bir kez: hoş geldiniz + bildirimleri aç + telefona kur ──
   function karsilamaEkrani() {
@@ -1917,13 +1961,13 @@ details.tum[open] summary::after{content:'▴'}
     else if (ey === 'kisi-cikis') {
       S.profilMenu = false;
       if (!confirm('Kişisel bilgilerinizden çıkış yapılsın mı? Grup programı açık kalır; oda ve biletlerinizi görmek için tekrar giriş yapmanız gerekir.')) return;
-      sil('kafile-kisi-' + S.kod); sil('kafile-bilet-' + S.kod); S.sekme = 'bugun'; ciz(); window.scrollTo(0, 0); bildir('Çıkış yapıldı.');
+      sil('kafile-kisi-' + S.kod); sil('kafile-bilet-' + S.kod); sil('kafile-paket-' + S.kod); S.sekme = 'bugun'; ciz(); window.scrollTo(0, 0); bildir('Çıkış yapıldı.');
     }
     else if (ey === 'kisi-kaldir') {
       if (!confirm('Bu kişinin biletleri bu telefondan kaldırılsın mı? Tekrar görmek için kişisel bağlantıyı yeniden açmak gerekir.')) return;
       var er = t.getAttribute('data-erisim'); yaz('kafile-kisi-' + S.kod, kisiler().filter(function (x) { return x !== er; }));
-      var kb = biletKayit(); if (kb) { kb.liste = kb.liste.filter(function (x) { return x.erisim !== er; }); yaz('kafile-bilet-' + S.kod, kb); }
-      if (!kisiler().length) { sil('kafile-bilet-' + S.kod); S.sekme = 'bugun'; }
+      var kb = biletKayit(); if (kb) { kb.liste = kb.liste.filter(function (x) { return x.erisim !== er; }); yaz('kafile-bilet-' + S.kod, kb); } var kp = paketKayit(); if (kp) { kp.liste = kp.liste.filter(function (x) { return x.erisim !== er; }); yaz('kafile-paket-' + S.kod, kp); }
+      if (!kisiler().length) { sil('kafile-bilet-' + S.kod); sil('kafile-paket-' + S.kod); S.sekme = 'bugun'; }
       ciz();
     }
     else if (ey === 'ios-kapat') { S.iosIpucu = false; yaz('kafile-ios-kapat', true); ciz(); }
