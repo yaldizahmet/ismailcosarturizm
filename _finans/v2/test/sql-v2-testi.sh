@@ -109,6 +109,16 @@ grep -v '^ *--' "$M2" | grep -qiE '\b(drop table|truncate|delete from|drop funct
 basari "operasyon artık program satırı girebilir" kay $OPS "v || '{\"programlar\":[{\"id\":\"prg-t\",\"grupId\":\"x\",\"durum\":\"aktif\"}]}'"
 hata "satış program giremez" "Rolünüz \(satis\)" kay $SAT "v || '{\"programlar\":[{\"id\":\"prg-t\",\"grupId\":\"x\",\"durum\":\"aktif\"},{\"id\":\"prg-u\"}]}'"
 hata "operasyon aktarım geçmişine yazamaz (yalnız yönetici)" "Rolünüz \(operasyon\)" kay $OPS "v || '{\"aktarimlar\":[{\"id\":\"akt-1\"}]}'"
+# V2.1: hazır paket ve program şablonları
+hata "V2.1 öncesi: operasyon şablon yazamaz" "Rolünüz \(operasyon\)" kay $OPS "v || '{\"paketSablonlari\":[{\"id\":\"ps1\",\"ad\":\"13 gece 14 gün\"}]}'"
+M3="$S/20270101010000_finans_v21_sablonlar.sql"
+o=$(psql -X -q -v ON_ERROR_STOP=1 -d $DB -f "$M3" 2>&1) && ok "şablon geçişi (V2.1) uygulandı" || no "şablon geçişi" "$o"
+o=$(psql -X -q -v ON_ERROR_STOP=1 -d $DB -f "$M3" 2>&1) && ok "şablon geçişi ikinci kez" || no "şablon geçişi ikinci kez" "$o"
+basari "operasyon hazır paket şablonu girer" kay $OPS "v || '{\"paketSablonlari\":[{\"id\":\"ps1\",\"ad\":\"13 gece 14 gün\"}]}'"
+basari "operasyon hazır program şablonu girer" kay $OPS "v || '{\"programSablonlari\":[{\"id\":\"prs1\",\"ad\":\"Standart\",\"satirlar\":[]}]}'"
+hata "satış şablon giremez" "Rolünüz \(satis\)" kay $SAT "jsonb_set(v, '{paketSablonlari,0,ad}', '\"Değişti\"')"
+hata "şablon silinemez (yalnız iptal)" "silinemez \(paketSablonlari: ps1\)" kay $OPS "v - 'paketSablonlari'"
+esit "operasyon yine tahsilat giremez" "$(kay $OPS "v || '{\"tahsilatlar\":[{\"id\":\"t-x\"}]}'" 2>&1 | grep -c 'Rolünüz (operasyon)')" "1"
 # Dekont deposu
 esit "dekont deposu özel (public=false), 10 MB" "$(q "select public::text||':'||file_size_limit from storage.buckets where id='finans-dekont'")" "false:10485760"
 basari "finans yetkilisi dekont yükler" qu $MUH "insert into storage.objects(bucket_id, name) values ('finans-dekont', 'belge3/2026-12/a.pdf')"

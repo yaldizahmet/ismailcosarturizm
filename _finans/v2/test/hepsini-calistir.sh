@@ -10,5 +10,6 @@ if [ -z "${SQL_ATLA:-}" ]; then echo "== 1) Veritabanı: belge 3/4, roller, silm
 python3 "$D/excel_uret.py" $T >/dev/null
 echo "== 2) Finans sayfası + gerçek tablo adlarıyla sahte Supabase (sentetik veri)"; python3 "$D/gercek-baglanti-testi.py" "$K" $T $T/cikti > $T/tarayici.txt 2>&1; SONUC=$((SONUC+$?)); tail -1 $T/tarayici.txt
 if [ -z "${SQL_ATLA:-}" ]; then echo "== 3) Çapraz: tarayıcının ürettiği belge → misafir_paketim()"; python3 "$D/capraz-misafir-testi.py" "$K" $T/cikti/sahte-veritabani.json > $T/capraz.txt 2>&1; SONUC=$((SONUC+$?)); tail -1 $T/capraz.txt; fi
+echo "== 5) V2.1: hazır paket, tarih önerisi, oda tipine göre satış, hazır program, basit Excel"; python3 "$D/hazir-paket-testi.py" "$K" $T/cikti21 > $T/hazir.txt 2>&1; SONUC=$((SONUC+$?)); tail -1 $T/hazir.txt
 echo "== 4) Misafir uygulaması: Paketiniz ve pakete göre program"; python3 "$D/misafir-paket-testi.py" > $T/misafir.txt 2>&1; SONUC=$((SONUC+$?)); tail -1 $T/misafir.txt
 grep -h -E "KALDI|^✗" $T/*.txt; echo "Ayrıntı: $T"; exit $SONUC

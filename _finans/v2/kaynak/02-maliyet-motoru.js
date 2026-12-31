@@ -21,7 +21,10 @@ const YOLCU_TIP = {
   personel: { ad: 'Personel', sinif: 'personel' }, diger: { ad: 'Diğer', sinif: 'ucretli' }
 };
 const SINIF = { ucretli: 'Ücretli yolcu', ucretsiz: 'Ücretsiz yolcu', personel: 'Personel / rehber' };
-const PAKET_TUR = { ekonomik: 'Ekonomik', standart: 'Standart', yurume: 'Yürüme mesafeli', diger: 'Diğer' };
+const PAKET_TUR = { ekonomik: 'Ekonomik', standart: 'Standart', yurume: 'Yürüme mesafeli', ozel: 'Özel', diger: 'Diğer' };
+/* Pakette oda tipine göre satış bedeli anahtarları (V2.1) */
+const ODA_SATIS = [['tek', 'Tek kişilik'], ['iki', 'İki kişilik'], ['uc', 'Üç kişilik'], ['dort', 'Dört kişilik'], ['bes', 'Beş kişilik'], ['alti', 'Altı kişilik ve üzeri'], ['ilave', 'İlave yatak'], ['yataksiz', 'Yataksız çocuk'], ['ozel', 'Özel oda tipi']];
+const odaSatisAnahtar = o => { if (!o || !o.oda) return ''; if (['tek', 'iki', 'uc', 'dort', 'bes', 'alti', 'ilave', 'yataksiz', 'ozel'].includes(o.oda)) return o.oda; return ''; };
 /* Hazır maliyet kalemleri: [anahtar, ad, varsayılan yöntem, şehir] */
 const KALEM = [
   ['mekke_otel', 'Mekke oteli', 'otel', 'mekke'], ['medine_otel', 'Medine oteli', 'otel', 'medine'],
@@ -48,12 +51,25 @@ function ucusYazi(p, yon) {
 }
 
 const aktif = r => r && r.durum !== 'iptal';
-/* Paketin yolcu tipine göre satış bedeli: ücretsiz/personel/rehber 0; çocuk/bebek ayrı girilmemişse yetişkin; hiç girilmemişse null */
-function paketSatisFiyati(p, tip) {
-  if (!p) return null; const sf = p.satis || {}; const sinif = (YOLCU_TIP[tip] || YOLCU_TIP.yetiskin).sinif;
-  if (sinif !== 'ucretli') return girildi(sf.yetiskin) || girildi(sf.cocuk) || girildi(sf.bebek) ? 0 : null;
-  const v = tip === 'cocuk' && girildi(sf.cocuk) ? sf.cocuk : tip === 'bebek' && girildi(sf.bebek) ? sf.bebek : sf.yetiskin;
-  return girildi(v) ? num(v) : null;
+/* Paketin satış bedeli: ücretsiz/personel/rehber 0; çocuk/bebek kendi bedeli girildiyse o;
+   sonra yolcunun oda tipine ait bedel (V2.1, ör. iki kişilik oda), yoksa yetişkin bedeli; hiç girilmemişse null.
+   Özel oda tipi bedeli yoksa 6+ kişilik özel oda "Altı kişilik ve üzeri" bedelini kullanır. */
+function paketSatisFiyati(p, tip, oda) {
+  if (!p) return null; const sf = p.satis || {}; const os = p.odaSatis || {}; const sinif = (YOLCU_TIP[tip] || YOLCU_TIP.yetiskin).sinif;
+  if (sinif !== 'ucretli') return girildi(sf.yetiskin) || girildi(sf.cocuk) || girildi(sf.bebek) || Object.values(os).some(girildi) ? 0 : null;
+  if (tip === 'cocuk' && girildi(sf.cocuk)) return num(sf.cocuk);
+  if (tip === 'bebek' && girildi(sf.bebek)) return num(sf.bebek);
+  const a = odaSatisAnahtar(oda);
+  if (a && girildi(os[a])) return num(os[a]);
+  if (a === 'ozel' && num(oda.kap) >= 6 && girildi(os.alti)) return num(os.alti);
+  return girildi(sf.yetiskin) ? num(sf.yetiskin) : null;
+}
+/* Hiçbir pakete işaretlenmemiş (paket formunda "dahil" değil) hizmet kullanılmıyor sayılır: maliyete eklenmez, "eksik" de sayılmaz.
+   Otel kalemleri ve ödeme bağlanmış kalemler bu kuraldan etkilenmez. */
+function kullanilmayanHizmet(db, m) {
+  if (!m || m.yontem === 'otel') return false;
+  const l = m.paketler || []; if (!l.length || !l.every(id => id === '__hicbiri')) return false;
+  return !(db.odemeler || []).some(o => aktif(o) && (o.dagitim || []).some(d => d.maliyetId === m.id));
 }
 const paketGece = (p, s) => p ? gunFarki(p[s + 'Giris'], p[s + 'Cikis']) : 0;
 function yemekGunu(k, p, s) {
@@ -166,7 +182,7 @@ function grupHesapla(db, grupId) {
   const yolcu = id => (db.host.yolcular || []).find(y => y.id === id) || {};
   const ad = k => { const y = yolcu(k.yolcuId); return adDuzelt((y.ad || '') + ' ' + (y.soyad || '')) || k.yolcuId; };
   const ctx = { paketler, katilimlar, ad };
-  const maliyetler = (db.maliyetler || []).filter(m => m.grupId === grupId && aktif(m));
+  const maliyetler = (db.maliyetler || []).filter(m => m.grupId === grupId && aktif(m) && !kullanilmayanHizmet(db, m));
   const K = {}; // kalem sonuçları
   const Y = {}; katilimlar.forEach(k => {
     const tip = YOLCU_TIP[k.tip] || YOLCU_TIP.yetiskin;

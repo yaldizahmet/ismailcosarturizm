@@ -13,7 +13,7 @@ KOK = Path(__file__).resolve().parent.parent
 K = KOK / '_finans' / 'v2'
 KAYNAK = K / 'kaynak'
 MODUL = ['01-temel', '02-maliyet-motoru', '03-finans-motoru', '04-veri-katmani', '05-yetki', '06-excel', '07-raporlar',
-         '08-arayuz-cekirdek', '09-arayuz-grup', '10-arayuz-finans', '11-arayuz-aktarim', '11b-grup-exceli', '12-baslat']
+         '08-arayuz-cekirdek', '09-arayuz-grup', '09b-hazir-paket', '10-arayuz-finans', '11-arayuz-aktarim', '11b-grup-exceli', '12-baslat']
 HEDEFLER = [
     ('admin-finans-v2.html', 3, 'Finans ve Maliyet – İsmail Coşar Turizm'),
     ('admin-finans-v2-test.html', 4, 'TEST · Finans ve Maliyet – İsmail Coşar Turizm'),

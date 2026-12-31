@@ -6,8 +6,8 @@
    - Ana yönetim verisi (gruplar, yolcular, oteller): Store.anaSistem (salt okunur; finans modülü bu kayıtları DEĞİŞTİRMEZ)
    Kurallar: üst düzey kayıt silinmez (iptal edilir); her değişiklik denetim izine yazılır.
    ===================================================================== */
-const FIN_TABLOLAR = ['sirketler', 'paketler', 'katilim', 'firmalar', 'hizmetler', 'maliyetler', 'hesaplar', 'tahsilatlar', 'odemeler', 'transferler', 'digerHareket', 'kurlar', 'grupAyarlari', 'ekOteller', 'programlar', 'aktarimlar'];
-const TABLO_AD = { sirketler: 'Şirket', paketler: 'Paket', katilim: 'Yolcu paketi/satış', firmalar: 'Firma', hizmetler: 'Hizmet', maliyetler: 'Maliyet', hesaplar: 'Kasa/banka hesabı', tahsilatlar: 'Tahsilat', odemeler: 'Firma ödemesi', transferler: 'Transfer', digerHareket: 'Diğer gelir/gider', kurlar: 'Kur', grupAyarlari: 'Grup şirket ayarı', ekOteller: 'Finans otel kaydı', programlar: 'Program satırı', aktarimlar: 'Excel aktarımı' };
+const FIN_TABLOLAR = ['sirketler', 'paketler', 'katilim', 'firmalar', 'hizmetler', 'maliyetler', 'hesaplar', 'tahsilatlar', 'odemeler', 'transferler', 'digerHareket', 'kurlar', 'grupAyarlari', 'ekOteller', 'programlar', 'aktarimlar', 'paketSablonlari', 'programSablonlari'];
+const TABLO_AD = { sirketler: 'Şirket', paketler: 'Paket', katilim: 'Yolcu paketi/satış', firmalar: 'Firma', hizmetler: 'Hizmet', maliyetler: 'Maliyet', hesaplar: 'Kasa/banka hesabı', tahsilatlar: 'Tahsilat', odemeler: 'Firma ödemesi', transferler: 'Transfer', digerHareket: 'Diğer gelir/gider', kurlar: 'Kur', grupAyarlari: 'Grup şirket ayarı', ekOteller: 'Finans otel kaydı', programlar: 'Program satırı', aktarimlar: 'Excel aktarımı' , paketSablonlari: 'Hazır paket şablonu', programSablonlari: 'Hazır program şablonu' };
 const SIRKETLER_VARSAYILAN = [{ id: 'ICT', ad: 'İsmail Coşar Turizm' }, { id: 'BEGUL', ad: 'Begül Turizm' }];
 
 function bosVeri() {
