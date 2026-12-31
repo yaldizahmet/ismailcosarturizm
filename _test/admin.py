@@ -221,6 +221,27 @@ with sync_playwright() as p:
     pg.get_by_role('button', name=re.compile('Kaydet')).click(); pg.wait_for_timeout(400)
     gu = [i for i in pg.evaluate('window.__islem') if i['tablo'] == 'kafileler' and i['tur'] == 'update']
     kontrol(gu and (gu[-1]['veri']['oteller'][0].get('lat'), gu[-1]['veri']['oteller'][0].get('lng')) == (21.4189, 39.8262) and not pg.evaluate('window.__fn'), 'Otel konumu: koordinat elle yazılabiliyor')
+    # Ortak otel listesi: başka gruplardaki ve finans modülündeki oteller grup formunda seçilebiliyor; seçince bilgiler doluyor
+    pg.evaluate("""window.__eskiFY = FINANS_YETKI; FINANS_YETKI = true;
+      window.__DB.kafileler.push({ id: 'kf-otel', kod: 'ESKI-OTEL', ad: 'Eski grup', aktif: false, olusturma: '2025-01-01', oteller: [{ sehir: 'Medine', ad: 'Test Medine Oteli', adres: 'Medine Cad. 5', adres_ar: 'عنوان', tel: '+966 2', konum: '24.4700, 39.6100', lat: 24.47, lng: 39.61 }], program: [] });
+      window.__DB.finans_belge = [{ id: 3, ekOteller: [{ id: 'fotel-1', ad: 'Finans Taif Oteli', sehir: 'Taif', adres: 'Taif yolu', telefon: '+966 3', harita: '', durum: 'aktif' }, { id: 'fotel-2', ad: 'Iptal Oteli', sehir: 'Taif', durum: 'iptal' }] }];
+      kafileDuzenle(window.__DB.kafileler[0].id)"""); pg.wait_for_timeout(700)
+    sec = pg.evaluate("[...document.querySelectorAll('#otelHavuzu option')].map(o => o.value)")
+    kontrol('Test Medine Oteli' in sec and 'Finans Taif Oteli' in sec and 'Iptal Oteli' not in sec and pg.get_attribute('.otel-blok .o_ad', 'list') == 'otelHavuzu',
+            'Ortak otel listesi: grup formunda diğer grupların ve finans modülünün otelleri seçilebiliyor (iptal edilen yok)', sec)
+    b2 = pg.locator('.otel-blok').nth(1)
+    b2.locator('.o_ad').fill(''); b2.locator('.o_adres').fill(''); b2.locator('.o_tel').fill(''); b2.locator('.o_konum').fill('')
+    b2.locator('.o_ad').fill('test medine oteli')
+    kontrol(b2.locator('.o_adres').input_value() == 'Medine Cad. 5' and b2.locator('.o_tel').input_value() == '+966 2' and b2.locator('.o_konum').input_value() == '24.4700, 39.6100'
+            and 'haritada işaretli' in b2.locator('.o_konum_durum').inner_text(), 'Ortak otel listesi: otel seçilince adres, telefon ve konum doluyor (büyük/küçük harf fark etmez)',
+            [b2.locator('.o_adres').input_value(), b2.locator('.o_konum_durum').inner_text()])
+    pg.evaluate("otelEkle()"); b3 = pg.locator('.otel-blok').last
+    b3.locator('.o_adres').fill('Elle yazılan adres'); b3.locator('.o_ad').fill('Finans Taif Oteli')
+    oku_ = pg.evaluate("kafileFormOku().oteller")
+    kontrol(b3.locator('.o_adres').input_value() == 'Elle yazılan adres' and b3.locator('.o_tel').input_value() == '+966 3' and b3.locator('.o_sehir').input_value() == 'Taif'
+            and oku_[1].get('lat') == 24.47 and oku_[1].get('lng') == 39.61,
+            'Ortak otel listesi: elle yazılan bilgi ezilmiyor; finans otelinin bilgileri ve seçilen otelin koordinatı kayda geçiyor', oku_)
+    pg.evaluate("window.__DB.kafileler = window.__DB.kafileler.filter(k => k.id !== 'kf-otel'); delete window.__DB.finans_belge; FINANS_YETKI = window.__eskiFY; renderKafileler()"); pg.wait_for_timeout(500)
     pg.evaluate("window.__DB.kullanici_rolleri = window.__DB.kullanici_rolleri.filter(function(x){ return x.user_id !== 'r-1'; })")
     g = [i for i in pg.evaluate('window.__islem') if i['tur'] == 'update']
     kontrol(len(g) == 1 and g[0]['tablo'] == 'kafileler' and g[0]['veri']['ad'].endswith('(güncel)') and len(g[0]['veri']['program']) == 2, 'Kafile: düzenle → kaydet doğru kafileyi güncelliyor', errs)

@@ -966,6 +966,49 @@ function geceSayisi(g, c) { if (!g || !c) return null; const n = Math.round((Dat
 function geceYazi(g, c) { const n = geceSayisi(g, c); return n ? n + ' gece' : ''; }
 function geceGoster(b) { const e = b && b.querySelector('.o_gece'); if (e) e.textContent = geceYazi(b.querySelector('.o_giris').value, b.querySelector('.o_cikis').value); }
 function otelEkle() { const k = document.getElementById('k_oteller'); k.insertAdjacentHTML('beforeend', otelBlogu(k.querySelectorAll('.otel-blok').length, {})); }
+// Ortak otel listesi: bütün gruplarda girilmiş oteller + yeni finans modülünde eklenen oteller (finansın paket ekranındaki listeyle aynı).
+// Ayrı tablo yok; grup kaydedilince otel listeye kendiliğinden girer. Otel adı seçilince adres, telefon ve konum dolar.
+let OTEL_HAVUZU = [];
+const otelSade = s => String(s || '').replace(/[İIı]/g, 'i').replace(/[Şş]/g, 's').replace(/[Ğğ]/g, 'g').replace(/[Üü]/g, 'u').replace(/[Öö]/g, 'o').replace(/[Çç]/g, 'c').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+function otelHavuzuKur(gruplar, ekOteller) {
+  const m = new Map();
+  const puan = o => (otelKoordinat(o) || o.konum ? 4 : 0) + (o.adres ? 1 : 0) + (o.adres_ar ? 1 : 0) + (o.tel ? 1 : 0);
+  const ekle = (o, zaman) => {
+    if (!o || !String(o.ad || '').trim()) return;
+    const x = { ad: String(o.ad).trim(), sehir: String(o.sehir || '').trim(), adres: o.adres || '', adres_ar: o.adres_ar || '', tel: o.tel || '', konum: o.konum || '', lat: o.lat, lng: o.lng, zaman: zaman || '' };
+    const a = otelSade(x.sehir) + '|' + otelSade(x.ad), v = m.get(a);
+    if (!v || puan(x) > puan(v) || (puan(x) === puan(v) && x.zaman > v.zaman)) m.set(a, x);
+  };
+  (gruplar || []).forEach(g => (Array.isArray(g.oteller) ? g.oteller : []).forEach(o => ekle(o, g.olusturma)));
+  (ekOteller || []).filter(o => o && o.durum !== 'iptal').forEach(o => ekle({ ad: o.ad, sehir: o.sehir, adres: o.adres, adres_ar: o.adresAr, tel: o.telefon, konum: o.harita || o.konum }, ''));
+  return [...m.values()].sort((a, b) => (a.sehir + a.ad).localeCompare(b.sehir + b.ad, 'tr'));
+}
+async function otelHavuzuYukle() {
+  try {
+    const [{ data: g }, f] = await Promise.all([
+      sb.from('kafileler').select('oteller,olusturma'),
+      FINANS_YETKI ? sb.from('finans_belge').select('ekOteller:veri->ekOteller').eq('id', 3).maybeSingle() : Promise.resolve({ data: null })
+    ]);
+    OTEL_HAVUZU = otelHavuzuKur(g || [], (f && f.data && Array.isArray(f.data.ekOteller)) ? f.data.ekOteller : []);
+  } catch (e) { /* liste yüklenemezse otel adı yine elle yazılır */ }
+}
+function otelHavuzuListesi() { return `<datalist id="otelHavuzu">${OTEL_HAVUZU.map(o => `<option value="${esc(o.ad)}" label="${esc([o.sehir, o.adres].filter(Boolean).join(' · '))}">`).join('')}</datalist>`; }
+// Otel adı listeden seçilince (ya da listedeki bir adla aynı yazılınca) boş alanlar ve önceki seçimden dolan alanlar güncellenir; elle yazılan bilgiye dokunulmaz.
+function otelSecildi(inp) {
+  const b = inp.closest('.otel-blok'); if (!b) return;
+  const ad = otelSade(inp.value); if (!ad) return;
+  const sehir = otelSade(b.querySelector('.o_sehir').value);
+  const adaylar = OTEL_HAVUZU.filter(o => otelSade(o.ad) === ad); if (!adaylar.length) return;
+  const o = adaylar.find(x => otelSade(x.sehir) === sehir) || adaylar[0];
+  const doldur = (sinif, deger) => { const e = b.querySelector('.o_' + sinif); if (!e || !deger) return; if (!e.value.trim() || e.value === e.dataset.oto) { e.value = deger; e.dataset.oto = deger; } };
+  doldur('sehir', o.sehir); doldur('adres', o.adres); doldur('adres_ar', o.adres_ar); doldur('tel', o.tel);
+  const k = b.querySelector('.o_konum');
+  if (o.konum && (!k.value.trim() || k.value === k.dataset.oto)) {
+    k.value = o.konum; k.dataset.oto = o.konum;
+    const kr = otelKoordinat(o); b.dataset.konum = o.konum; b.dataset.lat = kr ? kr.lat : ''; b.dataset.lng = kr ? kr.lng : '';
+    const d = b.querySelector('.o_konum_durum'); if (d) { d.style.color = kr ? '#2e7d32' : '#888'; d.textContent = kr ? '📍 Uygulamadaki haritada işaretli' + haremUzakligiYazi(kr) : 'Kaydedince konum haritaya işlenecek'; }
+  }
+}
 // Otel konumu: kayıtlı enlem/boylam; Harem'e kuş uçuşu uzaklık (misafir uygulamasındaki haritayla aynı hesap)
 const HAREMLER = [{ ad: "Harem'e", lat: 21.4225, lng: 39.8262 }, { ad: "Mescid-i Nebevi'ye", lat: 24.4672, lng: 39.6111 }];
 function otelKoordinat(o) { const a = +(o && o.lat), b = +(o && o.lng); return o && o.lat != null && o.lat !== '' && isFinite(a) && isFinite(b) && Math.abs(a) <= 90 && Math.abs(b) <= 180 && !(a === 0 && b === 0) ? { lat: a, lng: b } : null; }
@@ -998,7 +1041,7 @@ function otelBlogu(i, o) {
   return `<div class="otel-blok" data-konum="${v('konum')}" data-lat="${koord ? koord.lat : ''}" data-lng="${koord ? koord.lng : ''}" style="border:1px solid #eee;border-radius:8px;padding:12px;margin-bottom:10px">
     <div class="form-row">
       <div class="form-group"><label>Şehir</label><input class="o_sehir" value="${v('sehir') || (i === 0 ? 'Mekke' : i === 1 ? 'Medine' : '')}"></div>
-      <div class="form-group"><label>Otel adı</label><input class="o_ad" value="${v('ad')}" placeholder="Boş bırakılırsa gösterilmez"></div>
+      <div class="form-group"><label>Otel adı</label><input class="o_ad" list="otelHavuzu" value="${v('ad')}" placeholder="Listeden seçin ya da yazın" oninput="otelSecildi(this)" onchange="otelSecildi(this)"></div>
     </div>
     <div class="form-row">
       <div class="form-group"><label>Adres</label><input class="o_adres" value="${v('adres')}"></div>
@@ -1081,7 +1124,7 @@ function kafileFormu(k) {
         <select id="k_aktif"><option value="true" ${k.aktif !== false ? 'selected' : ''}>Aktif</option><option value="false" ${k.aktif === false ? 'selected' : ''}>Pasif</option></select></div>
     </div>
     ${rehberSecimHtml()}
-    <div class="card"><h3>Oteller</h3><div id="k_oteller">${oteller.map((o, i) => otelBlogu(i, o)).join('')}</div>
+    <div class="card"><h3>Oteller</h3><p style="font-size:12.5px;color:#666;margin:-4px 0 10px">Otel adını yazınca daha önce kullanılan oteller çıkar; seçince adres, telefon ve konum kendiliğinden dolar. Finans modülündeki otel listesiyle aynıdır.</p>${otelHavuzuListesi()}<div id="k_oteller">${oteller.map((o, i) => otelBlogu(i, o)).join('')}</div>
       <button type="button" class="btn btn-navy" onclick="otelEkle()">➕ Otel ekle</button></div>
     <div class="card"><h3>Gün gün program</h3>
       <p style="font-size:12px;color:#666;margin-bottom:10px">Her satır bir etkinlik. Uygulamada tarihe ve saate göre sıralanır; “Bugün” ekranında o günün satırları görünür.</p>
@@ -1104,14 +1147,14 @@ function kafileFormu(k) {
 async function kafileYeni() {
   const { data } = await sb.from('kafileler').select('*').order('olusturma', { ascending: false });
   const son = (data || []).find(x => x.yorum_link);
-  await rehberVerisi(null);
+  await Promise.all([rehberVerisi(null), otelHavuzuYukle()]);
   kafileFormu({ kod: kafileKodUret(''), aktif: true, program: [{}], yorum_link: son ? son.yorum_link : '' });
 }
 
 async function kafileDuzenle(id) {
   const { data, error } = await sb.from('kafileler').select('*').eq('id', id).single();
   if (error || !data) { toast('❌ Grup okunamadı', 'error'); return; }
-  await rehberVerisi(id);
+  await Promise.all([rehberVerisi(id), otelHavuzuYukle()]);
   kafileFormu(data);
 }
 
