@@ -203,7 +203,7 @@ body.rol-rehber .yonetici{display:none!important}
     <button class="nav-item yonetici" id="btn-yarisma" onclick="sekmeAc('yarisma')">🧠 Bilgi Yarışması</button>
     <button class="nav-item yonetici" id="btn-dua" onclick="sekmeAc('dua')">🤲 Dualar</button>
     <div class="nav-baslik yonetici finans-menu" style="display:none">Finans</div>
-    <a class="nav-item yonetici finans-menu" id="btn-finans" href="admin-finans.html" style="display:none;text-decoration:none">💰 Finans ve Maliyet</a>
+    <a class="nav-item yonetici finans-menu" id="btn-finans" href="admin-finans-v2.html" style="display:none;text-decoration:none">💰 Finans ve Maliyet</a>
     <div class="nav-baslik yonetici">Site Yönetimi</div>
     <button class="nav-item yonetici" id="btn-basvuru" onclick="sekmeAc('basvuru')">📥 Başvurular <span id="yeniSayac" style="display:none;background:#dc3545;color:#fff;font-size:11px;font-weight:700;padding:1px 7px;border-radius:50px;margin-left:4px"></span></button>
     <button class="nav-item yonetici" id="btn-turlar" onclick="sekmeAc('turlar')">📋 Tur Listesi</button>
@@ -265,7 +265,7 @@ async function paneliAc() {
   }, () => {});
 }
 let FINANS_YETKI = false;
-function finansAc() { location.href = 'admin-finans.html'; }
+function finansAc() { location.href = 'admin-finans-v2.html'; }
 
 // ── Hareketsizlikte otomatik çıkış: 30 dakika dokunulmazsa oturum kapanır (ortak/unutulan cihaz için).
 // Son hareket zamanı localStorage'da tutulur; böylece sayfa kapalıyken geçen süre de sayılır ve sekmeler ortak çalışır.
@@ -398,7 +398,7 @@ async function renderAna() {
     <div class="card ana-kart"><h3>🧳 Grup Yönetimi <span style="font-size:12px;font-weight:400;color:#888">– misafir uygulaması</span></h3><div class="ana-btnler">
       ${b('kafile', '🧳 Gruplar', '<span id="anaGrup">…</span>')}${b('musteri', '🧑‍🤝‍🧑 Müşteriler', 'Katılımcılar, doğum günleri')}${b('rehber', '🧭 Rehber Hesapları', 'Rehber girişleri ve grupları')}${b('sehir', '🗺️ Şehir Rehberi', 'Kültür turları: gezilecek yerler, yeme-içme')}${b('yarisma', '🧠 Bilgi Yarışması', 'Uygulamadaki sorular ve grup sıralaması')}</div></div>
     <div class="card ana-kart finans-menu" style="display:${FINANS_YETKI ? '' : 'none'}"><h3>💰 Finans</h3><div class="ana-btnler">
-      <button type="button" id="anaFinans" onclick="finansAc()"><span><i class="ana-ikon">💰</i> Finans ve Maliyet</span><small>Maliyet, teklif, tahsilat, raporlar</small></button></div></div>
+      <button type="button" id="anaFinans" onclick="finansAc()"><span><i class="ana-ikon">💰</i> Finans ve Maliyet</span><small>Paketler, maliyet, tahsilat, firma ödemeleri, raporlar</small></button></div></div>
     <div class="card ana-kart"><h3>🌐 Site Yönetimi</h3><div class="ana-btnler">
       ${b('basvuru', '📥 Başvurular', '<span id="anaBasvuru">…</span>')}${b('turlar', '📋 Turlar', 'Yeni tur ekle, düzenle, kopyala')}${b('duyuru', '📢 Duyurular', 'Sitedeki duyuru bandı')}${b('yorum', '💬 Yorumlar', 'Misafir mesajları')}${b('ziyaret', '📊 Ziyaretçiler', '<span id="anaZiyaret">Hangi sayfaya kaç kişi</span>')}</div></div>
     <div id="anaDogum"></div>
@@ -1045,7 +1045,7 @@ function kafileFormu(k) {
   const oteller = (k.oteller && k.oteller.length) ? k.oteller : [{}, {}];
   while (oteller.length < 2) oteller.push({});
   document.getElementById('sayfa-kafile').innerHTML = `
-    <div class="header"><h2>${yeni ? '➕ Yeni Grup' : '✏️ Grup Düzenle'}</h2></div>
+    <div class="header"><h2>${yeni ? '➕ Yeni Grup' : '✏️ Grup Düzenle'}</h2>${!yeni && FINANS_YETKI ? `<a class="btn btn-navy" id="k_finans" href="admin-finans-v2.html?grup=${encodeURIComponent(k.id)}" style="text-decoration:none">💰 Paketler, program ve maliyetler</a>` : ''}</div>
     <div class="card"><h3>Grup bilgileri</h3>
       <div class="form-row">
         <div class="form-group"><label>Grup adı</label><input id="k_ad" value="${esc(k.ad)}" placeholder="Kasım 2026 Umre Grubu" ${yeni ? 'oninput="kodOto()"' : ''}></div>
