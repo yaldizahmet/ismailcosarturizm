@@ -54,7 +54,8 @@ begin
   if p_belge not in (3, 4) or coalesce(btrim(p_kod), '') = '' or p_erisim is null or cardinality(p_erisim) = 0 or cardinality(p_erisim) > 10 then
     return '[]'::jsonb;
   end if;
-  select id into v_kafile from public.kafileler where upper(kod) = upper(btrim(p_kod)) limit 1;
+  -- Pasif (kapatılmış) grup: diğer misafir fonksiyonları gibi hiçbir şey döndürmez
+  select id into v_kafile from public.kafileler where aktif and upper(kod) = upper(btrim(p_kod)) limit 1;
   if v_kafile is null then return '[]'::jsonb; end if;
   v_g := v_kafile::text;
   select veri into v_veri from public.finans_belge where id = p_belge;

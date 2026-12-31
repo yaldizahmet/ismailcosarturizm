@@ -145,6 +145,9 @@ esit "yalnız grup kodu (kişisel bağlantı yok): bilgi yok" "$(mis "'OCAK27', 
 esit "başka grubun erişim kodu bu grup koduyla çalışmaz" "$(mis "'OCAK27', array['ddd444'], 4::smallint")" "[]"
 esit "grup kodu küçük harfle de çalışır (eski bağlantılar)" "$(mis "'ocak27', array['aaa111'], 4::smallint" | jq -r '.[0].paket.ad')" "10 günlük"
 esit "finans kaydı iptal edilen kişi: paket yok, yalnız ortak program" "$(mis "'OCAK27', array['ccc333'], 4::smallint" | jq -c '[.[0].paket, [.[0].program[].baslik]]')" '[null,["Umre ibadeti"]]'
+q "UPDATE public.kafileler SET aktif=false WHERE id='$K1'" >/dev/null
+esit "pasif (kapatılmış) grupta paket bilgisi dönmez" "$(mis "'OCAK27', array['aaa111'], 4::smallint")" "[]"
+q "UPDATE public.kafileler SET aktif=true WHERE id='$K1'" >/dev/null
 esit "10'dan fazla erişim kodu reddedilir" "$(mis "'OCAK27', array['1','2','3','4','5','6','7','8','9','10','11'], 4::smallint")" "[]"
 esit "eski modülün belgesi (1) misafire açılmaz" "$(mis "'OCAK27', array['aaa111'], 1::smallint")" "[]"
 esit "canlı belge 3 varsayılan" "$(mis "'OCAK27', array['aaa111']" | jq -c '.[0].paket')" "null"
