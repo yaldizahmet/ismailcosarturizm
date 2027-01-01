@@ -19,7 +19,7 @@ UI.ekranlar.genel = function () {
   let h = `<h2>Genel Durum</h2><div class="arac">${alan('Grup', grupSecici())}</div>`;
   if (!R.kesin && Yetki.var('kar_zarar')) h += uyariKutusu([R.eksikKalem ? `${R.eksikKalem} maliyet kaleminde eksik bilgi var. Kâr kesin değildir.` : '', R.satisEksik ? `${R.satisEksik} ücretli yolcunun satış bedeli girilmemiş.` : '', !R.eksikKalem && !R.satisEksik ? 'Bazı maliyetler henüz tahmini; gerçekleşen tutarlar girildiğinde kâr kesinleşir.' : '']);
   h += `<div class="iki"><div class="tw"><table class="ozet"><tbody>
-    ${s('Toplam satış', R.satis)}${s('Toplam maliyet', R.maliyet, mUSD)}${s('Toplam kâr / zarar' + (R.kesin ? '' : ' <span class="etk uy">kesin değil</span>'), R.kar, kUSD)}
+    ${s('Toplam satış', R.satis)}${s('Toplam maliyet', R.maliyet, mUSD)}${s('Toplam kâr / zarar', R.kar, kUSD)}
     </tbody></table></div><div class="tw"><table class="ozet"><tbody>
     ${s('Yolculardan tahsil edilen', R.tahsil)}${s('Yolculardan kalan alacak', R.kalanAlacak)}${s('Firmalara ödenen', R.odenen)}${s('Firmalara kalan borç', R.kalanBorc, mUSD)}${s('Net para girişi', R.netGiris)}
     </tbody></table><div class="not" style="padding:6px 8px">Net para girişi = net tahsilat − net firma ödemeleri. Kasa ve banka bakiyesi değildir; bakiyeler Kasa ve Banka menüsündedir.</div></div></div>`;
@@ -62,7 +62,7 @@ function ozetBolumu(g, G) {
    ${satir('Toplam satış', sUSD(G.satis) + (G.iptalGelir ? `<div class="not">iptal bedelleri dahil: ${para(G.iptalGelir)}</div>` : ''))}
    ${satir('Tahmini maliyet', mUSD(G.tahmini))}${satir('Gerçekleşen maliyet', mUSD(G.gercek) + `<div class="not">${G.gercekKalem}/${Object.keys(G.kalemler).length} kalem gerçekleşti</div>`)}
    ${satir('Toplam maliyet (güncel)', mUSD(G.maliyet) + (Yetki.var('alis_fiyati') && k.SAR && k.TRY ? `<div class="not">≈ ${para(G.maliyet * k.SAR, 'SAR')} · ${para(G.maliyet * k.TRY, 'TRY')} (bugünkü kurla)</div>` : ''))}
-   ${satir('Toplam kâr / zarar' + (G.kesin ? '' : ' <span class="etk uy">kesin değil</span>'), kUSD(G.kar))}
+   ${satir('Toplam kâr / zarar', kUSD(G.kar))}
    ${satir('Kişi başı maliyet', mUSD(G.kisiBasiMaliyet) + `<div class="not">${G.toplamKisi} kişiye bölündü</div>`)}
    ${satir('Kişi başı kâr / zarar', kUSD(G.kisiBasiKar) + `<div class="not">${G.kisi.ucretli} ücretli yolcuya bölündü</div>`)}
    ${satir('Boş yatak maliyeti', mUSD(G.bos))}${G.ortakMaliyet ? satir('Pakete dağıtılamayan ortak maliyet', mUSD(G.ortakMaliyet)) : ''}

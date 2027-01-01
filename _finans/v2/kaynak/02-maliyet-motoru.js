@@ -203,7 +203,8 @@ function grupHesapla(db, grupId) {
   // yolcu kârı
   Object.values(Y).forEach(y => {
     if (y.satisUSD === null) { y.kesin = false; y.satisEksik = true; }
-    y.kar = y.satisUSD === null ? null : y.satisUSD - y.guncel;
+    // Kâr yalnız kesinleşince (bütün maliyetler gerçekleşen, satış girilmiş) gösterilir: eksik maliyet sıfır sayılmaz, tahmini kâr yazılmaz
+    y.kar = y.satisUSD === null || !y.kesin ? null : y.satisUSD - y.guncel;
   });
   // paket özetleri
   const P = {};
@@ -223,7 +224,7 @@ function grupHesapla(db, grupId) {
       if (r.m.paketler && r.m.paketler.length === 1 && P[r.m.paketler[0]]) P[r.m.paketler[0]].maliyet += r.dagitilamayanUSD; else ortak += r.dagitilamayanUSD;
     }
   });
-  Object.values(P).forEach(p => { if (p.satisEksik) p.kesin = false; p.kar = p.satis - p.maliyet; });
+  Object.values(P).forEach(p => { if (p.satisEksik) p.kesin = false; p.kar = p.kesin ? p.satis - p.maliyet : null; });
   // grup toplamları
   const kalemler = Object.values(K);
   const eksikKalem = kalemler.filter(r => r.durum === 'eksik');
@@ -239,17 +240,19 @@ function grupHesapla(db, grupId) {
   // iptal edilen yolculardan kalan iptal bedeli satış gelirine eklenir (tahsilatlar korunur)
   G.iptalGelir = sum(tumKatilim.filter(k => k.durum === 'iptal' && girildi(k.iptalBedeli)), k => usdOf(num(k.iptalBedeli), k.satisPb || 'USD', k.kur));
   G.satis += G.iptalGelir;
-  G.kar = G.satis - G.maliyet;
   G.kesin = G.eksikKalem === 0 && G.satisEksik === 0 && kalemler.every(r => r.durum === 'gercek');
+  G.kar = G.kesin ? G.satis - G.maliyet : null;   // kesinleşmeden kâr yazılmaz (eksik maliyet sıfır sayılmaz; tahmini kâr yok)
+  G.gercekBekleyen = kalemler.filter(r => r.durum === 'tahmini').length;
   G.kisiBasiMaliyet = G.toplamKisi ? G.maliyet / G.toplamKisi : 0;
-  G.kisiBasiKar = G.kisi.ucretli ? G.kar / G.kisi.ucretli : 0;
+  G.kisiBasiKar = G.kar === null ? null : G.kisi.ucretli ? G.kar / G.kisi.ucretli : 0;
   // denetim: kişilere dağıtılan + boş yatak + dağıtılamayan = kalem toplamı
   G.denge = sum(Object.values(Y), y => y.guncel) + G.bos + sum(kalemler, r => r.dagitilamayanUSD || 0);
   G.dengeTamam = yakin(G.denge, G.maliyet, 0.01); // eksik kalemler iki tarafta da yer almaz
   if (!paketler.length) uyarilar.push('Bu grupta paket tanımlanmamış');
   const paketsiz = katilimlar.filter(k => !k.paketId).length; if (paketsiz) uyarilar.push(`${paketsiz} yolcunun paketi seçilmemiş`);
   if (G.satisEksik) uyarilar.push(`${G.satisEksik} ücretli yolcunun satış bedeli girilmemiş`);
-  if (G.eksikKalem) uyarilar.push(`${G.eksikKalem} maliyet kaleminde eksik bilgi var; kâr kesin değildir`);
+  if (G.eksikKalem) uyarilar.push(`${G.eksikKalem} maliyet kaleminde fiyat eksik; kâr hesaplanmadı (eksik maliyet sıfır sayılmaz)`);
+  else if (G.gercekBekleyen) uyarilar.push(`${G.gercekBekleyen} maliyet kaleminin gerçekleşen fiyatı girilmedi; kâr, gerçekleşen fiyatlar girilince hesaplanır`);
   // paket tarih uyumu
   paketler.forEach(p => {
     ['mekke', 'medine'].forEach(s => { if (p[s + 'Giris'] && p[s + 'Cikis'] && p[s + 'Cikis'] < p[s + 'Giris']) uyarilar.push(`${p.ad}: ${SEHIR[s]} çıkış tarihi girişten önce`); });

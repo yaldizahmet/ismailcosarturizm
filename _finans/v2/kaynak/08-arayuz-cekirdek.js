@@ -33,7 +33,7 @@ const etk = (t, c = '') => `<span class="etk ${c}">${esc(t)}</span>`;
 const durumEtk = d => d === 'gercek' ? etk('Gerçekleşen', 'ok') : d === 'tahmini' ? etk('Tahmini', 'uy') : etk('Eksik', 'hk');
 const gizliDeger = '<span class="gizli" title="Yetkiniz yok">•••</span>';
 const mUSD = v => !Yetki.var('alis_fiyati') ? gizliDeger : (v === null || v === undefined || isNaN(v)) ? '<span class="etk hk">eksik</span>' : para(v, 'USD');
-const kUSD = v => !Yetki.var('kar_zarar') ? gizliDeger : (v === null || v === undefined || isNaN(v)) ? '<span class="etk hk">hesaplanamadı</span>' : `<span class="${v < -0.004 ? 'neg' : ''}">${para(v, 'USD')}</span>`;
+const kUSD = v => !Yetki.var('kar_zarar') ? gizliDeger : (v === null || v === undefined || isNaN(v)) ? '<span class="etk uy" title="Bütün maliyetlerin gerçekleşen fiyatı ve satış bedelleri girilince hesaplanır">kesinleşmedi</span>' : `<span class="${v < -0.004 ? 'neg' : ''}">${para(v, 'USD')}</span>`;
 const sUSD = v => (v === null || v === undefined || isNaN(v)) ? '<span class="etk hk">girilmemiş</span>' : para(v, 'USD');
 
 function tablo(kolonlar, satirlar, ops = {}) {

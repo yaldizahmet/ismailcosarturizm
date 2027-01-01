@@ -991,6 +991,28 @@ async function otelKonumlariCoz(oteller) {
   }
   return sorun;
 }
+// Otel hafızası: daha önceki gruplarda girilen otel bilgileri (adres, yerel dilde adres, telefon, konum) bir kez yazılır;
+// aynı otel adı yeniden seçilince yalnız BOŞ alanlar doldurulur (dolu alanın üzerine yazılmaz, eski gruplar değişmez).
+let OTEL_HAFIZA = null;
+async function otelHafizasi() {
+  if (OTEL_HAFIZA) return OTEL_HAFIZA;
+  const { data } = await sb.from('kafileler').select('oteller');
+  const m = {}, dolu = o => ['adres', 'adres_ar', 'tel', 'konum'].filter(f => o[f]).length;
+  (data || []).forEach(k => (Array.isArray(k.oteller) ? k.oteller : []).forEach(o => { if (!o || !o.ad) return; const a = adNorm(o.ad); if (!m[a] || dolu(o) > dolu(m[a])) m[a] = o; }));
+  OTEL_HAFIZA = m; return m;
+}
+function otelHafizaListesi() {
+  OTEL_HAFIZA = null;   // form her açıldığında güncel liste
+  otelHafizasi().then(m => { const d = document.getElementById('otelHafiza'); if (d) d.innerHTML = Object.values(m).map(o => '<option value="' + esc(o.ad) + '">' + esc(o.sehir || '') + '</option>').join(''); }, () => {});
+}
+async function otelHafizadanDoldur(b) {
+  if (!b) return; const m = await otelHafizasi().catch(() => ({})); const o = m[adNorm(b.querySelector('.o_ad').value)]; const not = b.querySelector('.o_hafiza');
+  if (!o) { if (not) not.textContent = ''; return; }
+  const dolan = [];
+  [['sehir', 'sehir'], ['adres', 'adres'], ['adres_ar', 'adres_ar'], ['tel', 'tel'], ['konum', 'konum']].forEach(([f, k]) => { const el = b.querySelector('.o_' + f); if (el && !el.value.trim() && o[k]) { el.value = o[k]; dolan.push(f); } });
+  if (dolan.includes('konum') && otelKoordinat(o)) { b.dataset.konum = o.konum; b.dataset.lat = o.lat; b.dataset.lng = o.lng; }
+  if (not) not.textContent = dolan.length ? '✓ Önceki gruplardan dolduruldu: adres, telefon ve konum bilgileri (kontrol edin)' : '';
+}
 function otelBlogu(i, o) {
   o = o || {};
   const v = (k) => esc(o[k]);
@@ -998,7 +1020,7 @@ function otelBlogu(i, o) {
   return `<div class="otel-blok" data-konum="${v('konum')}" data-lat="${koord ? koord.lat : ''}" data-lng="${koord ? koord.lng : ''}" style="border:1px solid #eee;border-radius:8px;padding:12px;margin-bottom:10px">
     <div class="form-row">
       <div class="form-group"><label>Şehir</label><input class="o_sehir" value="${v('sehir') || (i === 0 ? 'Mekke' : i === 1 ? 'Medine' : '')}"></div>
-      <div class="form-group"><label>Otel adı</label><input class="o_ad" value="${v('ad')}" placeholder="Boş bırakılırsa gösterilmez"></div>
+      <div class="form-group"><label>Otel adı</label><input class="o_ad" list="otelHafiza" value="${v('ad')}" placeholder="Boş bırakılırsa gösterilmez" onchange="otelHafizadanDoldur(this.closest('.otel-blok'))"><div class="o_hafiza" style="font-size:12.5px;color:#2e7d32;margin-top:4px"></div></div>
     </div>
     <div class="form-row">
       <div class="form-group"><label>Adres</label><input class="o_adres" value="${v('adres')}"></div>
@@ -1081,7 +1103,7 @@ function kafileFormu(k) {
         <select id="k_aktif"><option value="true" ${k.aktif !== false ? 'selected' : ''}>Aktif</option><option value="false" ${k.aktif === false ? 'selected' : ''}>Pasif</option></select></div>
     </div>
     ${rehberSecimHtml()}
-    <div class="card"><h3>Oteller</h3><div id="k_oteller">${oteller.map((o, i) => otelBlogu(i, o)).join('')}</div>
+    <datalist id="otelHafiza"></datalist><div class="card"><h3>Oteller</h3><div id="k_oteller">${oteller.map((o, i) => otelBlogu(i, o)).join('')}</div>
       <button type="button" class="btn btn-navy" onclick="otelEkle()">➕ Otel ekle</button></div>
     <div class="card"><h3>Gün gün program</h3>
       <p style="font-size:12px;color:#666;margin-bottom:10px">Her satır bir etkinlik. Uygulamada tarihe ve saate göre sıralanır; “Bugün” ekranında o günün satırları görünür.</p>
@@ -1099,6 +1121,7 @@ function kafileFormu(k) {
       ${yeni ? '' : `<button class="btn btn-sil-hafif" id="kafileSilBtn" style="margin-left:auto" onclick="kafileSil('${k.id}')">🗑️ Grubu sil</button>`}
     </div>`;
   window.scrollTo(0, 0);
+  otelHafizaListesi();
 }
 
 async function kafileYeni() {

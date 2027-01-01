@@ -277,7 +277,7 @@ function raporSayfasi(bk, R, baslik, sayfaAdi) {
   const bilgi = `${baslik || ''}Oluşturma: ${fdate(bugun())} · Tutarlar sütun başlığındaki para birimindedir.`;
   XW.header(s, R.ad, bilgi, R.kolonlar.map(k => k.b), 5, false);
   R.satirlar.forEach((row, i) => row.forEach((v, c) => { const t = R.kolonlar[c].t; XW.put(s, 6 + i, c, t === 'p' ? (v === null || v === undefined || isNaN(v) ? '' : r2(v)) : t === 'd' ? (v ? XW.serial(v) : '') : t === 's' ? (v ?? '') : String(v ?? ''), t === 'p' ? 'num' : t === 'd' ? 'dat' : 'txt'); }));
-  if (R.toplam) R.toplam.forEach((v, c) => XW.put(s, 6 + R.satirlar.length, c, R.kolonlar[c].t === 'p' ? r2(num(v)) : (v ?? ''), R.kolonlar[c].t === 'p' ? 'tN' : 'tL'));
+  if (R.toplam) R.toplam.forEach((v, c) => XW.put(s, 6 + R.satirlar.length, c, R.kolonlar[c].t === 'p' ? (v === null ? '' : r2(num(v))) : (v ?? ''), R.kolonlar[c].t === 'p' ? 'tN' : 'tL'));
   XW.filter(s, 5, 5 + R.satirlar.length, R.kolonlar.length);
   if (R.not) XW.put(s, 8 + R.satirlar.length, 0, R.not, 'info');
   return s;
@@ -292,7 +292,7 @@ function grupFinansKitabi(grupId) {
   S('Grup', grupAd(g)); S('Şirket', sirketAdi(g.sirketId)); S('Tarih', `${fdate(g.baslangic)} – ${fdate(g.bitis)}`);
   S('Toplam yolcu', `${G.toplamKisi} (ücretli ${G.kisi.ucretli}, ücretsiz ${G.kisi.ucretsiz}, personel ${G.kisi.personel})`); S('Toplam satış USD', fmt(G.satis));
   if (Yetki.var('alis_fiyati')) { S('Tahmini maliyet USD', fmt(G.tahmini)); S('Gerçekleşen maliyet USD', fmt(G.gercek)); S('Güncel toplam maliyet USD', fmt(G.maliyet)); S('Boş yatak maliyeti USD', fmt(G.bos)); S('Kişi başı maliyet USD', fmt(G.kisiBasiMaliyet)); }
-  if (Yetki.var('kar_zarar') && Yetki.var('alis_fiyati')) { S('Kâr / zarar USD', fmt(G.kar) + (G.kesin ? '' : ' (kesin değil)')); S('Kişi başı kâr / zarar USD (ücretli yolcu)', fmt(G.kisiBasiKar)); }
+  if (Yetki.var('kar_zarar') && Yetki.var('alis_fiyati')) { S('Kâr / zarar USD', G.kar === null ? 'kesinleşmedi (eksik ya da yalnız tahmini maliyet var)' : fmt(G.kar)); S('Kişi başı kâr / zarar USD (ücretli yolcu)', G.kisiBasiKar === null ? 'kesinleşmedi' : fmt(G.kisiBasiKar)); }
   S('Yolculardan tahsil edilen USD', fmt(R0.tahsil)); S('Yolculardan kalan alacak USD', fmt(R0.kalanAlacak));
   if (Yetki.var('alis_fiyati')) { S('Firmalara ödenen USD', fmt(R0.odenen)); S('Firmalara kalan borç USD', fmt(R0.kalanBorc)); }
   S('Net para girişi USD', fmt(R0.netGiris)); G.uyarilar.forEach(u => S('Uyarı', u));

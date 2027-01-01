@@ -97,10 +97,11 @@ function genelDurum(db, secim = {}) {
     // gruba bağlı ödemelerin mahsup edilmemiş (avans) kısmı
     const avans = sum((db.odemeler || []).filter(o => aktif(o) && o.grupId === g.id), o => usdOf(odemeAvans(o), o.pb, o.kur));
     const odenen = mahsup + avans;
-    const x = { grup: g, G, satis, maliyet: G.maliyet, kar: satis - G.maliyet, tahsil, kalanAlacak: satis - tahsil, odenen, mahsup, avans, kalanBorc: G.maliyet - mahsup, netGiris: tahsil - odenen, eksikKalem: G.eksikKalem, satisEksik: G.satisEksik, kesin: G.kesin };
+    const x = { grup: g, G, satis, maliyet: G.maliyet, kar: G.kesin ? satis - G.maliyet : null, tahsil, kalanAlacak: satis - tahsil, odenen, mahsup, avans, kalanBorc: G.maliyet - mahsup, netGiris: tahsil - odenen, eksikKalem: G.eksikKalem, satisEksik: G.satisEksik, kesin: G.kesin };
     R.gruplar.push(x);
-    ['satis', 'maliyet', 'kar', 'tahsil', 'kalanAlacak', 'odenen', 'mahsup', 'kalanBorc', 'netGiris', 'eksikKalem', 'satisEksik'].forEach(f => R[f] += x[f]);
+    ['satis', 'maliyet', 'tahsil', 'kalanAlacak', 'odenen', 'mahsup', 'kalanBorc', 'netGiris', 'eksikKalem', 'satisEksik'].forEach(f => R[f] += x[f]);
     if (!x.kesin) R.kesin = false;
+    R.kar = R.kar === null || x.kar === null ? null : R.kar + x.kar;
   });
   return R;
 }

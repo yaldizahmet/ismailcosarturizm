@@ -98,7 +98,7 @@ html,body{margin:0;background:#fff}
 </style>
 </head>
 <body>
-<div class="ust-serit"><a href="admin.html">← Admin paneli</a><b>Finans ve Maliyet</b></div>
+<div class="ust-serit"><a href="admin.html">← Admin paneli</a><b>Finans ve Maliyet</b><a href="admin-finans.html" style="margin-left:auto;font-size:12.5px" title="Eski finans modülündeki kayıtlar (değiştirilmedi)">Eski finans kayıtları</a></div>
 <div id="umre-finans"><p style="font:14px system-ui,sans-serif;color:#6b7590">Yükleniyor…</p></div>
 <script id="uf-modul">
 /* İsmail Coşar Turizm – Umre Finans ve Maliyet modülü V1.6 – kaynak: _finans/v2/kaynak */
@@ -436,7 +436,8 @@ function grupHesapla(db, grupId) {
   // yolcu kârı
   Object.values(Y).forEach(y => {
     if (y.satisUSD === null) { y.kesin = false; y.satisEksik = true; }
-    y.kar = y.satisUSD === null ? null : y.satisUSD - y.guncel;
+    // Kâr yalnız kesinleşince (bütün maliyetler gerçekleşen, satış girilmiş) gösterilir: eksik maliyet sıfır sayılmaz, tahmini kâr yazılmaz
+    y.kar = y.satisUSD === null || !y.kesin ? null : y.satisUSD - y.guncel;
   });
   // paket özetleri
   const P = {};
@@ -456,7 +457,7 @@ function grupHesapla(db, grupId) {
       if (r.m.paketler && r.m.paketler.length === 1 && P[r.m.paketler[0]]) P[r.m.paketler[0]].maliyet += r.dagitilamayanUSD; else ortak += r.dagitilamayanUSD;
     }
   });
-  Object.values(P).forEach(p => { if (p.satisEksik) p.kesin = false; p.kar = p.satis - p.maliyet; });
+  Object.values(P).forEach(p => { if (p.satisEksik) p.kesin = false; p.kar = p.kesin ? p.satis - p.maliyet : null; });
   // grup toplamları
   const kalemler = Object.values(K);
   const eksikKalem = kalemler.filter(r => r.durum === 'eksik');
@@ -472,17 +473,19 @@ function grupHesapla(db, grupId) {
   // iptal edilen yolculardan kalan iptal bedeli satış gelirine eklenir (tahsilatlar korunur)
   G.iptalGelir = sum(tumKatilim.filter(k => k.durum === 'iptal' && girildi(k.iptalBedeli)), k => usdOf(num(k.iptalBedeli), k.satisPb || 'USD', k.kur));
   G.satis += G.iptalGelir;
-  G.kar = G.satis - G.maliyet;
   G.kesin = G.eksikKalem === 0 && G.satisEksik === 0 && kalemler.every(r => r.durum === 'gercek');
+  G.kar = G.kesin ? G.satis - G.maliyet : null;   // kesinleşmeden kâr yazılmaz (eksik maliyet sıfır sayılmaz; tahmini kâr yok)
+  G.gercekBekleyen = kalemler.filter(r => r.durum === 'tahmini').length;
   G.kisiBasiMaliyet = G.toplamKisi ? G.maliyet / G.toplamKisi : 0;
-  G.kisiBasiKar = G.kisi.ucretli ? G.kar / G.kisi.ucretli : 0;
+  G.kisiBasiKar = G.kar === null ? null : G.kisi.ucretli ? G.kar / G.kisi.ucretli : 0;
   // denetim: kişilere dağıtılan + boş yatak + dağıtılamayan = kalem toplamı
   G.denge = sum(Object.values(Y), y => y.guncel) + G.bos + sum(kalemler, r => r.dagitilamayanUSD || 0);
   G.dengeTamam = yakin(G.denge, G.maliyet, 0.01); // eksik kalemler iki tarafta da yer almaz
   if (!paketler.length) uyarilar.push('Bu grupta paket tanımlanmamış');
   const paketsiz = katilimlar.filter(k => !k.paketId).length; if (paketsiz) uyarilar.push(`${paketsiz} yolcunun paketi seçilmemiş`);
   if (G.satisEksik) uyarilar.push(`${G.satisEksik} ücretli yolcunun satış bedeli girilmemiş`);
-  if (G.eksikKalem) uyarilar.push(`${G.eksikKalem} maliyet kaleminde eksik bilgi var; kâr kesin değildir`);
+  if (G.eksikKalem) uyarilar.push(`${G.eksikKalem} maliyet kaleminde fiyat eksik; kâr hesaplanmadı (eksik maliyet sıfır sayılmaz)`);
+  else if (G.gercekBekleyen) uyarilar.push(`${G.gercekBekleyen} maliyet kaleminin gerçekleşen fiyatı girilmedi; kâr, gerçekleşen fiyatlar girilince hesaplanır`);
   // paket tarih uyumu
   paketler.forEach(p => {
     ['mekke', 'medine'].forEach(s => { if (p[s + 'Giris'] && p[s + 'Cikis'] && p[s + 'Cikis'] < p[s + 'Giris']) uyarilar.push(`${p.ad}: ${SEHIR[s]} çıkış tarihi girişten önce`); });
@@ -597,10 +600,11 @@ function genelDurum(db, secim = {}) {
     // gruba bağlı ödemelerin mahsup edilmemiş (avans) kısmı
     const avans = sum((db.odemeler || []).filter(o => aktif(o) && o.grupId === g.id), o => usdOf(odemeAvans(o), o.pb, o.kur));
     const odenen = mahsup + avans;
-    const x = { grup: g, G, satis, maliyet: G.maliyet, kar: satis - G.maliyet, tahsil, kalanAlacak: satis - tahsil, odenen, mahsup, avans, kalanBorc: G.maliyet - mahsup, netGiris: tahsil - odenen, eksikKalem: G.eksikKalem, satisEksik: G.satisEksik, kesin: G.kesin };
+    const x = { grup: g, G, satis, maliyet: G.maliyet, kar: G.kesin ? satis - G.maliyet : null, tahsil, kalanAlacak: satis - tahsil, odenen, mahsup, avans, kalanBorc: G.maliyet - mahsup, netGiris: tahsil - odenen, eksikKalem: G.eksikKalem, satisEksik: G.satisEksik, kesin: G.kesin };
     R.gruplar.push(x);
-    ['satis', 'maliyet', 'kar', 'tahsil', 'kalanAlacak', 'odenen', 'mahsup', 'kalanBorc', 'netGiris', 'eksikKalem', 'satisEksik'].forEach(f => R[f] += x[f]);
+    ['satis', 'maliyet', 'tahsil', 'kalanAlacak', 'odenen', 'mahsup', 'kalanBorc', 'netGiris', 'eksikKalem', 'satisEksik'].forEach(f => R[f] += x[f]);
     if (!x.kesin) R.kesin = false;
+    R.kar = R.kar === null || x.kar === null ? null : R.kar + x.kar;
   });
   return R;
 }
@@ -1130,6 +1134,8 @@ function raporGruplari(db, f) {
 }
 const sirketAd = (db, id) => ((db.sirketler || []).find(s => s.id === id) || {}).ad || id || '';
 const firmaAdi = (db, id) => ((db.firmalar || []).find(x => x.id === id) || {}).ad || 'Firma seçilmemiş';
+/* Kâr sütunu toplamı: kesinleşmemiş satır varsa toplam da yazılmaz (eksik sıfır sayılmaz) */
+const karToplam = (l, i) => l.some(r => r[i] === null || r[i] === undefined) ? null : sum(l, r => r[i]);
 const durumYazi = (kesin, eksik) => eksik ? 'Eksik maliyet var – kesin değil' : kesin ? 'Kesin' : 'Tahmini maliyet içeriyor';
 
 function rapor(db, tur, f = {}) {
@@ -1140,16 +1146,16 @@ function rapor(db, tur, f = {}) {
   if (tur === 'grup') {
     R.kolonlar = K('Grup kodu', 'Grup', 'Şirket', S('Ücretli'), S('Ücretsiz'), S('Personel'), P('Satış USD'), P('Tahmini maliyet USD'), P('Gerçekleşen maliyet USD'), P('Güncel maliyet USD'), P('Boş yatak USD'), P('Kâr / zarar USD'), 'Durum');
     gr.forEach(g => { const G = grupHesapla(db, g.id); R.satirlar.push([g.kod || '', g.ad || '', sirketAd(db, g.sirketId), G.kisi.ucretli, G.kisi.ucretsiz, G.kisi.personel, G.satis, G.tahmini, G.gercek, G.maliyet, G.bos, G.kar, durumYazi(G.kesin, G.eksikKalem > 0 || G.satisEksik > 0)]); });
-    R.toplam = ['Toplam', '', '', ...[3, 4, 5, 6, 7, 8, 9, 10, 11].map(i => sum(R.satirlar, r => r[i])), ''];
+    R.toplam = ['Toplam', '', '', ...[3, 4, 5, 6, 7, 8, 9, 10].map(i => sum(R.satirlar, r => r[i])), karToplam(R.satirlar, 11), ''];
   } else if (tur === 'paket') {
     R.kolonlar = K('Grup', 'Paket', S('Ücretli'), S('Ücretsiz'), S('Personel'), P('Satış USD'), P('Maliyet USD'), P('Boş yatak USD'), P('Kâr / zarar USD'), P('Kişi başı maliyet USD'), 'Durum');
     gr.forEach(g => { const G = grupHesapla(db, g.id); Object.values(G.paketler).filter(p => !f.paketId || p.id === f.paketId).forEach(p => R.satirlar.push([g.kod || g.ad, p.ad, p.kisi.ucretli, p.kisi.ucretsiz, p.kisi.personel, p.satis, p.maliyet, p.bos, p.kar, p.toplamKisi ? p.maliyet / p.toplamKisi : 0, durumYazi(p.kesin, p.eksik || p.satisEksik > 0)])); });
-    R.toplam = ['Toplam', '', ...[2, 3, 4, 5, 6, 7, 8].map(i => sum(R.satirlar, r => r[i])), '', ''];
+    R.toplam = ['Toplam', '', ...[2, 3, 4, 5, 6, 7].map(i => sum(R.satirlar, r => r[i])), karToplam(R.satirlar, 8), '', ''];
     R.not = 'Paket maliyetine o paketin boş yatak maliyeti dahildir. Hiçbir pakete dağıtılamayan ortak maliyetler grup raporunda görünür.';
   } else if (tur === 'kisi') {
     R.kolonlar = K('Ad soyad', 'Grup', 'Paket', 'Yolcu tipi', 'Sınıf', P('Satış USD'), P('Tahmini maliyet USD'), P('Gerçekleşen maliyet USD'), P('Güncel maliyet USD'), P('Kâr / zarar USD'), 'Durum');
     gr.forEach(g => { const G = grupHesapla(db, g.id); Object.values(G.yolcular).filter(y => !f.paketId || y.k.paketId === f.paketId).forEach(y => R.satirlar.push([y.ad, g.kod || g.ad, ((db.paketler || []).find(p => p.id === y.k.paketId) || {}).ad || 'Paket seçilmemiş', (YOLCU_TIP[y.k.tip] || {}).ad || '', SINIF[y.sinif], y.satisUSD, y.tahmini, y.gercek, y.guncel, y.kar, durumYazi(y.kesin, y.eksik || y.satisEksik)])); });
-    R.toplam = ['Toplam', '', '', '', '', ...[5, 6, 7, 8, 9].map(i => sum(R.satirlar, r => r[i] || 0)), ''];
+    R.toplam = ['Toplam', '', '', '', '', ...[5, 6, 7, 8].map(i => sum(R.satirlar, r => r[i] || 0)), karToplam(R.satirlar, 9), ''];
   } else if (tur === 'yolcu') {
     R.kolonlar = K('Ad soyad', 'Grup', 'Paket', 'Satış para birimi', P('Satış'), P('Tahsil edilen'), P('Kalan'), P('Satış USD'), P('Tahsil USD'), P('Kalan USD'), 'Durum');
     gr.forEach(g => (db.katilim || []).filter(k => k.grupId === g.id && (!f.paketId || k.paketId === f.paketId)).forEach(k => {
@@ -1231,7 +1237,7 @@ const etk = (t, c = '') => `<span class="etk ${c}">${esc(t)}</span>`;
 const durumEtk = d => d === 'gercek' ? etk('Gerçekleşen', 'ok') : d === 'tahmini' ? etk('Tahmini', 'uy') : etk('Eksik', 'hk');
 const gizliDeger = '<span class="gizli" title="Yetkiniz yok">•••</span>';
 const mUSD = v => !Yetki.var('alis_fiyati') ? gizliDeger : (v === null || v === undefined || isNaN(v)) ? '<span class="etk hk">eksik</span>' : para(v, 'USD');
-const kUSD = v => !Yetki.var('kar_zarar') ? gizliDeger : (v === null || v === undefined || isNaN(v)) ? '<span class="etk hk">hesaplanamadı</span>' : `<span class="${v < -0.004 ? 'neg' : ''}">${para(v, 'USD')}</span>`;
+const kUSD = v => !Yetki.var('kar_zarar') ? gizliDeger : (v === null || v === undefined || isNaN(v)) ? '<span class="etk uy" title="Bütün maliyetlerin gerçekleşen fiyatı ve satış bedelleri girilince hesaplanır">kesinleşmedi</span>' : `<span class="${v < -0.004 ? 'neg' : ''}">${para(v, 'USD')}</span>`;
 const sUSD = v => (v === null || v === undefined || isNaN(v)) ? '<span class="etk hk">girilmemiş</span>' : para(v, 'USD');
 
 function tablo(kolonlar, satirlar, ops = {}) {
@@ -1427,7 +1433,7 @@ UI.ekranlar.genel = function () {
   let h = `<h2>Genel Durum</h2><div class="arac">${alan('Grup', grupSecici())}</div>`;
   if (!R.kesin && Yetki.var('kar_zarar')) h += uyariKutusu([R.eksikKalem ? `${R.eksikKalem} maliyet kaleminde eksik bilgi var. Kâr kesin değildir.` : '', R.satisEksik ? `${R.satisEksik} ücretli yolcunun satış bedeli girilmemiş.` : '', !R.eksikKalem && !R.satisEksik ? 'Bazı maliyetler henüz tahmini; gerçekleşen tutarlar girildiğinde kâr kesinleşir.' : '']);
   h += `<div class="iki"><div class="tw"><table class="ozet"><tbody>
-    ${s('Toplam satış', R.satis)}${s('Toplam maliyet', R.maliyet, mUSD)}${s('Toplam kâr / zarar' + (R.kesin ? '' : ' <span class="etk uy">kesin değil</span>'), R.kar, kUSD)}
+    ${s('Toplam satış', R.satis)}${s('Toplam maliyet', R.maliyet, mUSD)}${s('Toplam kâr / zarar', R.kar, kUSD)}
     </tbody></table></div><div class="tw"><table class="ozet"><tbody>
     ${s('Yolculardan tahsil edilen', R.tahsil)}${s('Yolculardan kalan alacak', R.kalanAlacak)}${s('Firmalara ödenen', R.odenen)}${s('Firmalara kalan borç', R.kalanBorc, mUSD)}${s('Net para girişi', R.netGiris)}
     </tbody></table><div class="not" style="padding:6px 8px">Net para girişi = net tahsilat − net firma ödemeleri. Kasa ve banka bakiyesi değildir; bakiyeler Kasa ve Banka menüsündedir.</div></div></div>`;
@@ -1470,7 +1476,7 @@ function ozetBolumu(g, G) {
    ${satir('Toplam satış', sUSD(G.satis) + (G.iptalGelir ? `<div class="not">iptal bedelleri dahil: ${para(G.iptalGelir)}</div>` : ''))}
    ${satir('Tahmini maliyet', mUSD(G.tahmini))}${satir('Gerçekleşen maliyet', mUSD(G.gercek) + `<div class="not">${G.gercekKalem}/${Object.keys(G.kalemler).length} kalem gerçekleşti</div>`)}
    ${satir('Toplam maliyet (güncel)', mUSD(G.maliyet) + (Yetki.var('alis_fiyati') && k.SAR && k.TRY ? `<div class="not">≈ ${para(G.maliyet * k.SAR, 'SAR')} · ${para(G.maliyet * k.TRY, 'TRY')} (bugünkü kurla)</div>` : ''))}
-   ${satir('Toplam kâr / zarar' + (G.kesin ? '' : ' <span class="etk uy">kesin değil</span>'), kUSD(G.kar))}
+   ${satir('Toplam kâr / zarar', kUSD(G.kar))}
    ${satir('Kişi başı maliyet', mUSD(G.kisiBasiMaliyet) + `<div class="not">${G.toplamKisi} kişiye bölündü</div>`)}
    ${satir('Kişi başı kâr / zarar', kUSD(G.kisiBasiKar) + `<div class="not">${G.kisi.ucretli} ücretli yolcuya bölündü</div>`)}
    ${satir('Boş yatak maliyeti', mUSD(G.bos))}${G.ortakMaliyet ? satir('Pakete dağıtılamayan ortak maliyet', mUSD(G.ortakMaliyet)) : ''}
@@ -2134,7 +2140,7 @@ function raporSayfasi(bk, R, baslik, sayfaAdi) {
   const bilgi = `${baslik || ''}Oluşturma: ${fdate(bugun())} · Tutarlar sütun başlığındaki para birimindedir.`;
   XW.header(s, R.ad, bilgi, R.kolonlar.map(k => k.b), 5, false);
   R.satirlar.forEach((row, i) => row.forEach((v, c) => { const t = R.kolonlar[c].t; XW.put(s, 6 + i, c, t === 'p' ? (v === null || v === undefined || isNaN(v) ? '' : r2(v)) : t === 'd' ? (v ? XW.serial(v) : '') : t === 's' ? (v ?? '') : String(v ?? ''), t === 'p' ? 'num' : t === 'd' ? 'dat' : 'txt'); }));
-  if (R.toplam) R.toplam.forEach((v, c) => XW.put(s, 6 + R.satirlar.length, c, R.kolonlar[c].t === 'p' ? r2(num(v)) : (v ?? ''), R.kolonlar[c].t === 'p' ? 'tN' : 'tL'));
+  if (R.toplam) R.toplam.forEach((v, c) => XW.put(s, 6 + R.satirlar.length, c, R.kolonlar[c].t === 'p' ? (v === null ? '' : r2(num(v))) : (v ?? ''), R.kolonlar[c].t === 'p' ? 'tN' : 'tL'));
   XW.filter(s, 5, 5 + R.satirlar.length, R.kolonlar.length);
   if (R.not) XW.put(s, 8 + R.satirlar.length, 0, R.not, 'info');
   return s;
@@ -2149,7 +2155,7 @@ function grupFinansKitabi(grupId) {
   S('Grup', grupAd(g)); S('Şirket', sirketAdi(g.sirketId)); S('Tarih', `${fdate(g.baslangic)} – ${fdate(g.bitis)}`);
   S('Toplam yolcu', `${G.toplamKisi} (ücretli ${G.kisi.ucretli}, ücretsiz ${G.kisi.ucretsiz}, personel ${G.kisi.personel})`); S('Toplam satış USD', fmt(G.satis));
   if (Yetki.var('alis_fiyati')) { S('Tahmini maliyet USD', fmt(G.tahmini)); S('Gerçekleşen maliyet USD', fmt(G.gercek)); S('Güncel toplam maliyet USD', fmt(G.maliyet)); S('Boş yatak maliyeti USD', fmt(G.bos)); S('Kişi başı maliyet USD', fmt(G.kisiBasiMaliyet)); }
-  if (Yetki.var('kar_zarar') && Yetki.var('alis_fiyati')) { S('Kâr / zarar USD', fmt(G.kar) + (G.kesin ? '' : ' (kesin değil)')); S('Kişi başı kâr / zarar USD (ücretli yolcu)', fmt(G.kisiBasiKar)); }
+  if (Yetki.var('kar_zarar') && Yetki.var('alis_fiyati')) { S('Kâr / zarar USD', G.kar === null ? 'kesinleşmedi (eksik ya da yalnız tahmini maliyet var)' : fmt(G.kar)); S('Kişi başı kâr / zarar USD (ücretli yolcu)', G.kisiBasiKar === null ? 'kesinleşmedi' : fmt(G.kisiBasiKar)); }
   S('Yolculardan tahsil edilen USD', fmt(R0.tahsil)); S('Yolculardan kalan alacak USD', fmt(R0.kalanAlacak));
   if (Yetki.var('alis_fiyati')) { S('Firmalara ödenen USD', fmt(R0.odenen)); S('Firmalara kalan borç USD', fmt(R0.kalanBorc)); }
   S('Net para girişi USD', fmt(R0.netGiris)); G.uyarilar.forEach(u => S('Uyarı', u));
@@ -3104,8 +3110,10 @@ if (typeof window !== 'undefined') window.UmreFinans = UmreFinans;
      grubun şirketi (İsmail Coşar / Begül), TC, pasaport, pasaport geçerlilik, uyruk, ana sistemde olmayan oteller.
    ===================================================================== */
 (function () {
-  const SUPABASE_URL = 'https://wpkjxwbvewwgdclbsdya.supabase.co';
-  const SUPABASE_ANAHTAR = 'sb_publishable_bEXKjIeKKN4JrMkOPy3LQg_ZuSlEQNK';   // herkese açık (publishable) anahtar; admin panelinde de aynısı var
+  // Ayrı test veritabanı (isteğe bağlı): _araclar/finans_v2_derle.py --ayri-test ile üretilen yerel sayfada window.__ufTestVeritabani verilir.
+  const AYRI = window.__ufTestVeritabani && window.__ufTestVeritabani.url ? window.__ufTestVeritabani : null;
+  const SUPABASE_URL = AYRI ? AYRI.url : 'https://wpkjxwbvewwgdclbsdya.supabase.co';
+  const SUPABASE_ANAHTAR = AYRI ? AYRI.anahtar : 'sb_publishable_bEXKjIeKKN4JrMkOPy3LQg_ZuSlEQNK';   // herkese açık (publishable) anahtar; admin panelinde de aynısı var
   const SAYFA = 1000;
 
   const metin = v => (v === null || v === undefined ? '' : String(v));
@@ -3185,9 +3193,9 @@ if (typeof window !== 'undefined') window.UmreFinans = UmreFinans;
   }
 
   /* ---------- Ana yönetim: gruplar, katılımcılar, oteller (okuma) + yeni katılımcı ekleme ---------- */
-  function IsmailCosarAnaSistem(sb, oturum, rol, finans) {
+  function IsmailCosarAnaSistem(sb, oturum, rol, finans, ops = {}) {
     const kul = { id: oturum.user.id, ad: oturum.user.email || 'Kullanıcı', rol, sirketler: ['*'] };
-    return {
+    const A = {
       ad: 'İsmail Coşar Turizm admin paneli (kafileler)',
       sirketFinansta: true, kimlikFinansta: true, otellerFinansta: true,
       kullanici() { return kul; },
@@ -3246,6 +3254,10 @@ if (typeof window !== 'undefined') window.UmreFinans = UmreFinans;
         return { id: String(k.id) };
       }
     };
+    // Canlı veritabanındaki TEST sayfası (belge 4) ana yönetime HİÇBİR ŞEY yazmaz: yeni kişi eklenmez, Excel önizlemesinde
+    // "ana yönetimde yok" olarak gösterilir. (Ayrı test veritabanında ekleme serbesttir.)
+    if (ops.anaSistemeYazma === false) delete A.yolcuEkle;
+    return A;
   }
 
   /* ---------- Sayfa ---------- */
@@ -3276,7 +3288,8 @@ if (typeof window !== 'undefined') window.UmreFinans = UmreFinans;
   function testSeridi(sb, rol) {
     const s = document.createElement('div');
     s.style.cssText = 'background:#b3261e;color:#fff;padding:8px 14px;font:13px system-ui,sans-serif;display:flex;gap:10px;align-items:center;flex-wrap:wrap';
-    const t = document.createElement('span'); t.innerHTML = '<b>TEST ORTAMI</b> – Yeni finans modülü. Buradaki finans kayıtları canlı finansı etkilemez. (Gruba yeni yolcu eklemek ana yönetime gerçekten ekler; testte mevcut yolcularla çalışın.)';
+    const t = document.createElement('span'); t.innerHTML = AYRI ? '<b>TEST ORTAMI · AYRI TEST VERİTABANI</b> – Canlı sisteme bağlı değil.'
+      : '<b>TEST ORTAMI</b> – Finans kayıtları ayrı test belgesine yazılır, canlı finansı etkilemez. Ana yönetimdeki gruplar ve yolcular yalnız okunur; bu sayfadan ana yönetime hiçbir şey eklenmez.';
     s.appendChild(t);
     if (rol === 'yonetici') {
       const dugme = (yazi, kaynak, soru) => { const b = document.createElement('button'); b.textContent = yazi; b.style.cssText = 'padding:5px 10px;border-radius:6px;border:1px solid #fff;background:transparent;color:#fff;cursor:pointer';
@@ -3289,11 +3302,20 @@ if (typeof window !== 'undefined') window.UmreFinans = UmreFinans;
     document.body.prepend(s);
   }
 
+  function testGirisi(sb) {   // yalnız --ayri-test sayfasında (ayrı Supabase projesi) kullanılır
+    engel('Ayrı test veritabanı – giriş', 'Test projesinin kullanıcısıyla giriş yapın.', false);
+    const k = document.body.firstChild, f = document.createElement('form');
+    f.innerHTML = '<input name="e" type="email" placeholder="E-posta" required style="display:block;width:100%;margin:8px 0;padding:8px"><input name="s" type="password" placeholder="Şifre" required style="display:block;width:100%;margin:8px 0;padding:8px"><button style="padding:10px 18px;background:#14285a;color:#fff;border:0;border-radius:8px">Giriş</button><p data-h style="color:#b3261e"></p>';
+    f.onsubmit = async ev => { ev.preventDefault(); const { error } = await sb.auth.signInWithPassword({ email: f.e.value, password: f.s.value }); if (error) f.querySelector('[data-h]').textContent = error.message; else location.reload(); };
+    k.appendChild(f);
+  }
+
   async function basla() {
     const belge = window.__ufBelge === 4 ? 4 : 3;
     if (!window.supabase || !window.UmreFinans) return engel('Yüklenemedi', 'Sayfa dosyaları eksik yüklendi. Sayfayı yenileyin.');
     const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANAHTAR);
     const { data: { session } } = await sb.auth.getSession();
+    if (!session && AYRI) return testGirisi(sb);   // ayrı test veritabanı: o projenin test kullanıcısıyla giriş
     if (!session) return engel('Giriş gerekli', 'Finans modülü için önce admin paneline giriş yapın.', true);
     const s = sonHareket();
     if (s && Date.now() - s > SURE) { await sb.auth.signOut(); return engel('Oturum kapatıldı', 'Güvenlik için oturumunuz kapatıldı. Lütfen yeniden giriş yapın.', true); }
@@ -3303,7 +3325,7 @@ if (typeof window !== 'undefined') window.UmreFinans = UmreFinans;
     const { data: rol, error: rh } = await sb.rpc('finans_rolum');
     if (rh || !rol) return engel('Rol okunamadı', (rh && rh.message) || 'Finans rolünüz tanımlı değil.');
     const finans = FinansBelgeAdaptoru(sb, belge);
-    const anaSistem = IsmailCosarAnaSistem(sb, session, rol, finans);
+    const anaSistem = IsmailCosarAnaSistem(sb, session, rol, finans, { anaSistemeYazma: !(belge === 4 && !AYRI) });
     addEventListener('beforeunload', e => { if (finans.bekliyor) { e.preventDefault(); e.returnValue = ''; } });
     if (belge === 4) testSeridi(sb, rol);
     const grupId = new URLSearchParams(location.search).get('grup') || '';   // admin panelindeki grup ekranından gelindiyse o grup açılır

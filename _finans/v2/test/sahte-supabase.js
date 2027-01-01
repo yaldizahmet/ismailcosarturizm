@@ -69,7 +69,7 @@
     }
   }
   const istemci = {
-    auth: { async getSession() { return { data: { session: M.oturumYok ? null : { user: { id: 'u-test', email: 'test@ornek.test' } } } }; }, async signOut() { M.cikis = true; return {}; } },
+    auth: { async getSession() { return { data: { session: M.oturumYok ? null : { user: { id: 'u-test', email: 'test@ornek.test' } } } }; }, async signOut() { M.cikis = true; return {}; }, async signInWithPassword(g) { M.giris = g; return g.password === 'dogru' ? { data: {}, error: null } : { data: null, error: { message: 'Geçersiz giriş' } }; } },
     from(t) { return new Sorgu(t); },
     storage: { from(kova) { return {
       async upload(yol, dosya) { M.depo = M.depo || []; if (M.depo.some(x => x.yol === yol)) return { error: { message: 'var' } }; M.depo.push({ kova, yol, boyut: dosya.size, tur: dosya.type }); return { data: { path: yol }, error: null }; },
