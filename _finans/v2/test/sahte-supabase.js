@@ -38,9 +38,18 @@
     (a.p_gecmis || []).forEach(g => T.finans_islem_gecmisi.push({ id: T.finans_islem_gecmisi.length + 1, belge: a.p_belge, kayit: { ...g, user: 'test@ornek.test' } }));
     return { data: T.finans_belge.find(x => x.id === a.p_belge).surum, error: null };
   }
+  // Canlı veritabanındaki gerçek sütunlar (information_schema, 02.01.2027). Olmayan sütun seçilir/yazılırsa canlıdaki gibi hata verir.
+  const SUTUNLAR = {
+    kafileler: 'id,kod,ad,baslangic,bitis,rehber_ad,rehber_tel,oteller,program,aktif,olusturma,tur_turu,acil_tel,inis_sehri,donus_sehri,yorum_link,yarisma_konusu',
+    kafile_katilimcilar: 'id,kafile_id,musteri_id,odalar,olusturma,erisim,veli_id,kullanici_adi,sifre,ekleyebilir,son_giris',
+    musteriler: 'id,ad,telefon,dogum_tarihi,ileti_izni,ileti_izni_tarih,olusturma',
+    finans_belge: 'id,veri,surum,guncelleyen,guncellendi',
+    finans_islem_gecmisi: 'id,zaman,kullanici,kullanici_eposta,kayit,belge'
+  };
+  const sutunYok = (t, l) => { const s = SUTUNLAR[t]; if (!s) return null; const v = s.split(','); return l.map(x => x.trim()).filter(x => x && x !== '*' && !v.includes(x))[0] || null; };
   class Sorgu {
     constructor(t) { this.t = t; this.f = []; this.tek = 0; this.ara = null; this.ekle = null; this.sec = false; }
-    select() { this.sec = true; return this; }
+    select(k) { this.sec = true; const y = typeof k === 'string' ? sutunYok(this.t, k.split(',')) : null; if (y) this.yok = y; return this; }
     eq(c, v) { this.f.push(r => r[c] === v); return this; }
     in(c, l) { const s = new Set(l); this.f.push(r => s.has(r[c])); return this; }
     ilike(c, p) { const d = p.replace(/\\(.)/g, '$1').toLocaleLowerCase('tr'); this.f.push(r => String(r[c] || '').toLocaleLowerCase('tr') === d); return this; }
@@ -48,7 +57,7 @@
     range(a, b) { this.ara = [a, b]; return this; }
     maybeSingle() { this.tek = 1; return this; }
     single() { this.tek = 2; return this; }
-    insert(rows) { this.ekle = Array.isArray(rows) ? rows : [rows]; return this; }
+    insert(rows) { this.ekle = Array.isArray(rows) ? rows : [rows]; const y = sutunYok(this.t, this.ekle.flatMap(Object.keys)); if (y) this.yok = y; return this; }
     update() { M.ihlal.push('UPDATE ' + this.t); this.f.push(() => false); return this; }
     delete() { M.ihlal.push('DELETE ' + this.t); this.f.push(() => false); return this; }
     upsert() { M.ihlal.push('UPSERT ' + this.t); return this; }
@@ -56,6 +65,7 @@
     calis() {
       M.log.push((this.ekle ? 'INSERT ' : 'SELECT ') + this.t);
       if (!T[this.t]) return hata('42P01', 'tablo yok: ' + this.t);
+      if (this.yok) { M.rpcHata = M.rpcHata || []; return hata('42703', `column ${this.t}.${this.yok} does not exist`); }
       if (this.ekle) {
         const eklenen = this.ekle.map(r => { const x = kopya(r); if (this.t === 'kafile_katilimcilar') x.id = ++M.sira; T[this.t].push(x); return x; });
         (M.ekleme[this.t] = M.ekleme[this.t] || []).push(...kopya(eklenen));
