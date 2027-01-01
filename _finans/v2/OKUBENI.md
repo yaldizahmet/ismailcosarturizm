@@ -78,3 +78,18 @@ Amaç veri girişini azaltmak; yeni menü yok, her şey mevcut ekranlarda.
 **Geri dönüş:** kod tarafı `git revert`; veritabanı tarafında önceki `finans_v2_izinli()` tanımı `20261231230000_finans_v2_misafir_dekont.sql` içindedir (yeniden çalıştırmak yeterli). Veri silinmez.
 **Testler:** `_finans/v2/test/hazir-paket-testi.py` (37 kontrol), `sql-v2-testi.sh` (şablon izinleri dahil).
 **Bilinçli olarak eklenmeyenler:** kâr marjı/yüzde, hızlı teklif, teklif arşivi, organizasyon kapatma, 20 sayfalık Excel, ayrı otel bankası menüsü, otel görselleri (sistemde otel görseli tutulmuyor).
+
+## V2.3 birleşimi – Ümit Bey'in V2.3'ü + bizdeki ekler (dal: v23-birlesim, YAYINDA DEĞİL)
+Finans tarafında Ümit Bey'in V2.3'ü esastır. V2.1'deki hazır paket şablonları (`paketSablonlari`) ve 18 sütunlu basit Excel kaldırıldı; yerlerine:
+- **Hazır Paketler** ekranı (Gruplar › 📦 Hazır Paketler ya da Paketler › "Hazır paketleri düzenle"): süre, gece, varsayılan oteller, oda fiyatları, satış (oda tipine göre), hizmet maliyetleri. Paketler › "📦 Hazır paketten ekle" → Organizasyon Excel'i önizleme/onay/geri alma yolundan geçer.
+- **Yolcu Excel'i** (21 sütun, boş/dolu indir, yükle; yolcuya özel uçuş), **Yeni kayıt** (pasaport MRZ okuma; tesseract.js 5.1.1 sabit sürüm, fotoğraf tarayıcıdan çıkmaz), **makbuz**, **sözleşme/yaka kartı/mesaj şablonları**, **Ayarlar** (yalnız yönetici).
+Bizden V2.3'ün üzerine taşınanlar:
+- **Medine'den başlama**: hazır pakette ve paket formunda "Program hangi şehirden başlıyor". Hazır paketten eklenen pakette tarihler buna göre hesaplanır.
+- **Paket formunda tarih önerisi**: yeni pakette gidiş = grup başlangıcı; gece sayılarından otel giriş-çıkış, dönüş, süre, uçuş tarihleri önerilir; elle değiştirilen alan korunur.
+- **Kullanılmayan hizmet** kuralı (hiçbir pakete dahil olmayan hizmet maliyete/eksiklere girmez) ve Maliyetler'deki not.
+- **Hazır program** (`programSablonlari`): pakete özel satır artık paket ADIYLA saklanır (`paketAdlari`); başka grupta aynı adlı pakete, yoksa bütün paketlere uygulanır. Kaynak: `kaynak/09b-hazir-program.js`.
+- **Ortak otel listesi** (admin.html, tek sürüm); V2.3'teki ayrı otel hafızası alınmadı.
+Canlı veri uyumu: eski `p.odaSatis` {tek,iki,uc,dort…} okunur (`paketOdaFiyatlari`), paket formunda yeni alanlarda görünür, kaydedilince `p.satis.oda` {1..6} biçimine taşınır. `sablonId` ve `satisKaynak` korunur.
+**Veritabanı:** `_supabase/sql/20270101030000_finans_v23.sql` (UYGULANMADI) — `finans_v2_izinli()`: operasyona `hazirPaketler` (+`programSablonlari`, `paketSablonlari` korunur); `ayarlar` yalnız yönetici. `misafir_paketim`: yolcuya özel uçuş (tarih/kalkış/varış) paketinkinin yerine; pasif grupta yine boş. Tablo değişmez.
+**Testler:** `hazir-paket-testi.py` (26 kontrol, V2.3 ile yeniden yazıldı), `sql-v2-testi.sh` (V2.3 izinleri ve yolcuya özel uçuş dahil).
+Ümit Bey'in modül testlerinde 6 kontrol eski V2 beklentisiyle çakışır (maliyetler "gerçekleşen" olmadan kâr yazılmaz kuralı, V2.3'ün bilinçli değişikliği); birleşimden kaynaklanmaz, aynı sonuç onun değiştirilmemiş sürümünde de var.

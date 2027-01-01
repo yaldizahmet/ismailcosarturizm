@@ -4,7 +4,7 @@
    ÖNEMLİ: Buradaki kontroller yalnızca arayüz kolaylığıdır, güvenlik DEĞİLDİR.
    Gerçek yetki veritabanında uygulanır (veritabani/002_yetki_ve_guvenlik.sql: RLS + tetikleyiciler).
    ===================================================================== */
-const YETKILER = {
+const YETKILER = { ayar: 'Finans ayarları (yaş sınırları, makbuz)',
   finans_goruntule: 'Finans ekranlarını görüntüleme',
   maliyet_giris: 'Paket ve maliyet girişi',
   satis_giris: 'Yolcu satış bedeli girişi',

@@ -18,7 +18,7 @@ function tahsilatTablosu(ts, kisa) {
   const y = Yetki.var('iptal_islem');
   return tablo([{ b: 'Tarih' }, ...(kisa ? [] : [{ b: 'Yolcu' }, { b: 'Grup' }]), { b: 'Tür' }, { b: 'Tutar', n: 1 }, { b: 'Kur', n: 1 }, { b: 'USD', n: 1 }, { b: 'Hesap' }, { b: 'Banka' }, { b: 'Açıklama' }, { b: 'Dekont' }, { b: 'Kaydeden' }, { b: '' }],
     ts.slice().sort((a, b) => String(b.tarih).localeCompare(String(a.tarih))).map(t => { const k = katilimBul(t.katilimId);
-      return { cls: t.durum === 'iptal' ? 'iptal' : '', h: [fdate(t.tarih), ...(kisa ? [] : [k ? `<a class="btn lnk" data-act="kartAc" data-id="${k.id}">${esc(kisiAd(k))}</a>` : '—', esc(grupAd(grupBul(t.grupId)))]), t.tur === 'iade' ? etk('İade', 'hk') : 'Tahsilat', `<span class="${t.tur === 'iade' ? 'neg' : ''}">${para(isaret(t) * num(t.tutar), t.pb)}</span>`, t.pb === 'USD' ? '' : fmt(kurDeger(t.kur, t.pb), 4), para(tahsilatUSD(t)), esc((hesapBul(t.hesapId) || {}).ad || ''), esc(t.banka || ''), esc(t.aciklama || '') + (t.durum === 'iptal' ? `<div class="not">İptal: ${esc(t.iptalNedeni || '')}</div>` : ''), dekontBag(t), `<span class="not">${esc(t.olusturan || '')}<br>${esc((t.olusturma || '').slice(0, 16).replace('T', ' '))}</span>`, y && t.durum !== 'iptal' ? `<button class="btn lnk kr" data-act="kayitIptal" data-t="tahsilatlar" data-id="${t.id}">İptal</button>` : ''] }; }), { kart: true, bos: 'Tahsilat kaydı yok' });
+      return { cls: t.durum === 'iptal' ? 'iptal' : '', h: [fdate(t.tarih), ...(kisa ? [] : [k ? `<a class="btn lnk" data-act="kartAc" data-id="${k.id}">${esc(kisiAd(k))}</a>` : '—', esc(grupAd(grupBul(t.grupId)))]), t.tur === 'iade' ? etk('İade', 'hk') : 'Tahsilat' + (t.durum !== 'iptal' ? ` <button class="btn lnk" data-act="makbuzAc" data-id="${esc(t.id)}">makbuz${t.makbuzNo ? ' ' + esc(t.makbuzNo) : ''}</button>` : ''), `<span class="${t.tur === 'iade' ? 'neg' : ''}">${para(isaret(t) * num(t.tutar), t.pb)}</span>`, t.pb === 'USD' ? '' : fmt(kurDeger(t.kur, t.pb), 4), para(tahsilatUSD(t)), esc((hesapBul(t.hesapId) || {}).ad || ''), esc(t.banka || ''), esc(t.aciklama || '') + (t.durum === 'iptal' ? `<div class="not">İptal: ${esc(t.iptalNedeni || '')}</div>` : ''), dekontBag(t), `<span class="not">${esc(t.olusturan || '')}<br>${esc((t.olusturma || '').slice(0, 16).replace('T', ' '))}</span>`, y && t.durum !== 'iptal' ? `<button class="btn lnk kr" data-act="kayitIptal" data-t="tahsilatlar" data-id="${t.id}">İptal</button>` : ''] }; }), { kart: true, bos: 'Tahsilat kaydı yok' });
 }
 UI.ekranlar.tahsilat = function () {
   const gr = gorunurGruplar(); const grIds = new Set(gr.map(g => g.id));
@@ -56,7 +56,7 @@ ACT.tahsilatYeni = d => {
       const c = kontrolTahsilat(DB(), t); if (c.hatalar.length) { pMesaj(el, c.hatalar, c.uyarilar); return false; }
       if (!uyariOnayi(el, c.uyarilar)) return false;
       const btn = $('[data-kaydet]', el); btn.disabled = true; // çift tıklamada mükerrer kayıt oluşmaz
-      dekontOku(v.dekont).then(dk => { if (dk) t.dekont = dk; DB().tahsilatlar.push(t); Store.kaydet(t.tur === 'iade' ? 'Yolcu iadesi' : 'Yolcu tahsilatı'); el.remove(); ciz(); bildir('Kaydedildi. Yolcu borcu ve hesap bakiyesi güncellendi.'); }).catch(e => { btn.disabled = false; pMesaj(el, [e.message]); });
+      dekontOku(v.dekont).then(dk => { if (dk) t.dekont = dk; if (t.tur === 'tahsilat') t.makbuzNo = sonrakiMakbuzNo(); DB().tahsilatlar.push(t); Store.kaydet(t.tur === 'iade' ? 'Yolcu iadesi' : 'Yolcu tahsilatı'); el.remove(); ciz(); bildir('Kaydedildi. Yolcu borcu ve hesap bakiyesi güncellendi.'); if (t.makbuzNo) ACT.makbuzAc({ id: t.id }); }).catch(e => { btn.disabled = false; pMesaj(el, [e.message]); });
       return false;
     }, acilinca: p => {
       kurGuncelleBagla(p);
@@ -277,7 +277,7 @@ function raporSayfasi(bk, R, baslik, sayfaAdi) {
   const bilgi = `${baslik || ''}Oluşturma: ${fdate(bugun())} · Tutarlar sütun başlığındaki para birimindedir.`;
   XW.header(s, R.ad, bilgi, R.kolonlar.map(k => k.b), 5, false);
   R.satirlar.forEach((row, i) => row.forEach((v, c) => { const t = R.kolonlar[c].t; XW.put(s, 6 + i, c, t === 'p' ? (v === null || v === undefined || isNaN(v) ? '' : r2(v)) : t === 'd' ? (v ? XW.serial(v) : '') : t === 's' ? (v ?? '') : String(v ?? ''), t === 'p' ? 'num' : t === 'd' ? 'dat' : 'txt'); }));
-  if (R.toplam) R.toplam.forEach((v, c) => XW.put(s, 6 + R.satirlar.length, c, R.kolonlar[c].t === 'p' ? r2(num(v)) : (v ?? ''), R.kolonlar[c].t === 'p' ? 'tN' : 'tL'));
+  if (R.toplam) R.toplam.forEach((v, c) => XW.put(s, 6 + R.satirlar.length, c, R.kolonlar[c].t === 'p' ? (v === null ? '' : r2(num(v))) : (v ?? ''), R.kolonlar[c].t === 'p' ? 'tN' : 'tL'));
   XW.filter(s, 5, 5 + R.satirlar.length, R.kolonlar.length);
   if (R.not) XW.put(s, 8 + R.satirlar.length, 0, R.not, 'info');
   return s;
@@ -292,7 +292,7 @@ function grupFinansKitabi(grupId) {
   S('Grup', grupAd(g)); S('Şirket', sirketAdi(g.sirketId)); S('Tarih', `${fdate(g.baslangic)} – ${fdate(g.bitis)}`);
   S('Toplam yolcu', `${G.toplamKisi} (ücretli ${G.kisi.ucretli}, ücretsiz ${G.kisi.ucretsiz}, personel ${G.kisi.personel})`); S('Toplam satış USD', fmt(G.satis));
   if (Yetki.var('alis_fiyati')) { S('Tahmini maliyet USD', fmt(G.tahmini)); S('Gerçekleşen maliyet USD', fmt(G.gercek)); S('Güncel toplam maliyet USD', fmt(G.maliyet)); S('Boş yatak maliyeti USD', fmt(G.bos)); S('Kişi başı maliyet USD', fmt(G.kisiBasiMaliyet)); }
-  if (Yetki.var('kar_zarar') && Yetki.var('alis_fiyati')) { S('Kâr / zarar USD', fmt(G.kar) + (G.kesin ? '' : ' (kesin değil)')); S('Kişi başı kâr / zarar USD (ücretli yolcu)', fmt(G.kisiBasiKar)); }
+  if (Yetki.var('kar_zarar') && Yetki.var('alis_fiyati')) { S('Kâr / zarar USD', G.kar === null ? 'kesinleşmedi (eksik ya da yalnız tahmini maliyet var)' : fmt(G.kar)); S('Kişi başı kâr / zarar USD (ücretli yolcu)', G.kisiBasiKar === null ? 'kesinleşmedi' : fmt(G.kisiBasiKar)); }
   S('Yolculardan tahsil edilen USD', fmt(R0.tahsil)); S('Yolculardan kalan alacak USD', fmt(R0.kalanAlacak));
   if (Yetki.var('alis_fiyati')) { S('Firmalara ödenen USD', fmt(R0.odenen)); S('Firmalara kalan borç USD', fmt(R0.kalanBorc)); }
   S('Net para girişi USD', fmt(R0.netGiris)); G.uyarilar.forEach(u => S('Uyarı', u));

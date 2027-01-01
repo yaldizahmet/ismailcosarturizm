@@ -673,7 +673,7 @@ details.tum[open] summary::after{content:'▴'}
     [['gidisUcusu', '✈️ Gidiş'], ['donusUcusu', '✈️ Dönüş']].forEach(function (u) {
       var f = p[u[0]] || {}; if (!f.no && !f.tarih) return;
       h += '<div style="padding:6px 0;border-top:1px solid var(--cizgi, #eee);font-size:15px"><b>' + u[1] + '</b> ' + esc([f.no, f.guzergah].filter(Boolean).join(' · ')) +
-        '<div style="font-size:14px;color:var(--yazi2)">' + (f.tarih ? esc(tarihYaz(f.tarih)) : '') + (f.kalkis ? ' · ' + esc(f.kalkis) + (f.varis ? ' → ' + esc(f.varis) : '') : '') + '</div></div>';
+        '<div style="font-size:14px;color:var(--yazi2)">' + (f.tarih ? esc(tarihYaz(f.tarih)) : '') + (f.kalkis ? ' · ' + esc(f.kalkis) + (f.varis ? ' → ' + (f.inisTarih && f.inisTarih !== f.tarih ? esc(tarihYaz(f.inisTarih)) + ' ' : '') + esc(f.varis) : '') : '') + '</div></div>';
     });
     if ((p.hizmetler || []).length) h += '<div style="padding:6px 0;border-top:1px solid var(--cizgi, #eee);font-size:14px;color:var(--yazi2)">Paketinize dahil: ' + p.hizmetler.map(esc).join(', ') + '</div>';
     return h + '</section>';

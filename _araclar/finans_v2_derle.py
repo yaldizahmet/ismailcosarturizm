@@ -5,6 +5,9 @@ Kaynak: _finans/v2/kaynak/  (modül katmanları; 00-sayfa.html yalnız stil içi
         _finans/v2/ismailcosar-baglantisi.js  (gerçek sistem bağlantısı: kafileler, kafile_katilimcilar, musteriler, finans_belge 3/4)
 Eski modül (admin-finans.html, admin-finans-test.html, _finans/kaynak) bu betikle DEĞİŞMEZ.
 Kullanım: python3 _araclar/finans_v2_derle.py
+Ayrı test veritabanı (isteğe bağlı; ücretsiz ayrı Supabase projesi): sayfa repo'ya EKLENMEZ, yalnız yerelde açılır:
+  TEST_SUPABASE_URL=https://xxxx.supabase.co TEST_SUPABASE_ANAHTAR=sb_publishable_... python3 _araclar/finans_v2_derle.py --ayri-test
+  → admin-finans-v2-ayri-test.html (belge 4, o projeye bağlanır). Bu dosyayı commit etmeyin.
 """
 import re
 from pathlib import Path
@@ -13,7 +16,7 @@ KOK = Path(__file__).resolve().parent.parent
 K = KOK / '_finans' / 'v2'
 KAYNAK = K / 'kaynak'
 MODUL = ['01-temel', '02-maliyet-motoru', '03-finans-motoru', '04-veri-katmani', '05-yetki', '06-excel', '07-raporlar',
-         '08-arayuz-cekirdek', '09-arayuz-grup', '09b-hazir-paket', '10-arayuz-finans', '11-arayuz-aktarim', '11b-grup-exceli', '12-baslat']
+         '08-arayuz-cekirdek', '09-arayuz-grup', '09b-hazir-program', '10-arayuz-finans', '11-arayuz-aktarim', '11b-grup-exceli', '11c-yolcu-exceli', '11d-hazir-paket', '11e-kayit-makbuz', '11f-belgeler', '12-baslat']
 HEDEFLER = [
     ('admin-finans-v2.html', 3, 'Finans ve Maliyet – İsmail Coşar Turizm'),
     ('admin-finans-v2-test.html', 4, 'TEST · Finans ve Maliyet – İsmail Coşar Turizm'),
@@ -45,7 +48,7 @@ def modul():
     return m.group(1).rstrip(), js
 
 
-def derle(dosya, belge, baslik):
+def derle(dosya, belge, baslik, ayri=''):
     (css, js), bag = modul(), oku('ismailcosar-baglantisi.js')
     sayfa = f'''<!DOCTYPE html>
 <html lang="tr">
@@ -56,7 +59,7 @@ def derle(dosya, belge, baslik):
 <title>{baslik}</title>
 <link rel="icon" href="favicon.ico">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script>window.__ufBelge = {belge};</script>
+<script>window.__ufBelge = {belge};{ayri}</script>
 <style>
 html,body{{margin:0;background:#fff}}
 .ust-serit{{display:flex;align-items:center;gap:12px;padding:8px 14px;background:#14285a;color:#fff;font:14px system-ui,-apple-system,"Segoe UI",sans-serif}}
@@ -69,7 +72,7 @@ html,body{{margin:0;background:#fff}}
 </style>
 </head>
 <body>
-<div class="ust-serit"><a href="admin.html">← Admin paneli</a><b>Finans ve Maliyet</b></div>
+<div class="ust-serit"><a href="admin.html">← Admin paneli</a><b>Finans ve Maliyet</b><a href="admin-finans.html" style="margin-left:auto;font-size:12.5px" title="Eski finans modülündeki kayıtlar (değiştirilmedi)">Eski finans kayıtları</a></div>
 <div id="umre-finans"><p style="font:14px system-ui,sans-serif;color:#6b7590">Yükleniyor…</p></div>
 <script id="uf-modul">
 {js}
@@ -85,5 +88,12 @@ html,body{{margin:0;background:#fff}}
 
 
 if __name__ == '__main__':
-    for h in HEDEFLER:
-        derle(*h)
+    import os, sys, json
+    if '--ayri-test' in sys.argv:
+        url, anahtar = os.environ.get('TEST_SUPABASE_URL', ''), os.environ.get('TEST_SUPABASE_ANAHTAR', '')
+        if not url.startswith('https://') or not anahtar or 'wpkjxwbvewwgdclbsdya' in url:
+            raise SystemExit('TEST_SUPABASE_URL (ayrı test projesi, canlı proje DEĞİL) ve TEST_SUPABASE_ANAHTAR (publishable) gerekli')
+        derle('admin-finans-v2-ayri-test.html', 4, 'AYRI TEST · Finans ve Maliyet', ' window.__ufTestVeritabani = ' + json.dumps({'url': url, 'anahtar': anahtar}) + ';')
+    else:
+        for h in HEDEFLER:
+            derle(*h)

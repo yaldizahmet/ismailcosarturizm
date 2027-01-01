@@ -6,7 +6,7 @@
   const T = M.tablolar;
   const kopya = x => JSON.parse(JSON.stringify(x));
   const IZIN = { muhasebe: ['firmalar', 'hizmetler', 'maliyetler', 'hesaplar', 'tahsilatlar', 'odemeler', 'transferler', 'digerHareket'],
-    operasyon: ['paketler', 'firmalar', 'hizmetler', 'maliyetler', 'grupAyarlari', 'ekOteller', 'programlar', 'paketSablonlari', 'programSablonlari'], satis: ['tahsilatlar'] };
+    operasyon: ['paketler', 'firmalar', 'hizmetler', 'maliyetler', 'grupAyarlari', 'ekOteller', 'programlar', 'hazirPaketler', 'programSablonlari'], satis: ['tahsilatlar'] };
   const izinli = (r, k) => r === 'yonetici' || ['meta', 'kurlar', 'katilim'].includes(k) || (IZIN[r] || []).includes(k);
   const bos = v => v === undefined || v === null || (Array.isArray(v) && !v.length) || (typeof v === 'object' && !Array.isArray(v) && !Object.keys(v).length);
   function hata(code, message) { return { data: null, error: { code, message } }; }
@@ -69,7 +69,7 @@
     }
   }
   const istemci = {
-    auth: { async getSession() { return { data: { session: M.oturumYok ? null : { user: { id: 'u-test', email: 'test@ornek.test' } } } }; }, async signOut() { M.cikis = true; return {}; } },
+    auth: { async getSession() { return { data: { session: M.oturumYok ? null : { user: { id: 'u-test', email: 'test@ornek.test' } } } }; }, async signOut() { M.cikis = true; return {}; }, async signInWithPassword(g) { M.giris = g; return g.password === 'dogru' ? { data: {}, error: null } : { data: null, error: { message: 'Geçersiz giriş' } }; } },
     from(t) { return new Sorgu(t); },
     storage: { from(kova) { return {
       async upload(yol, dosya) { M.depo = M.depo || []; if (M.depo.some(x => x.yol === yol)) return { error: { message: 'var' } }; M.depo.push({ kova, yol, boyut: dosya.size, tur: dosya.type }); return { data: { path: yol }, error: null }; },

@@ -85,7 +85,7 @@ function hesapOzet(db, hesapId) {
    Net para girişi = Net tahsilat − Net firma ödemeleri (kasa/banka bakiyesi değildir) */
 function genelDurum(db, secim = {}) {
   const gruplar = (db.host.gruplar || []).filter(g => (!secim.grupId || g.id === secim.grupId) && (!secim.sirketId || g.sirketId === secim.sirketId));
-  const R = { satis: 0, maliyet: 0, kar: 0, tahsil: 0, kalanAlacak: 0, odenen: 0, mahsup: 0, kalanBorc: 0, netGiris: 0, eksikKalem: 0, satisEksik: 0, kesin: true, gruplar: [] };
+  const R = { satis: 0, maliyet: 0, kar: 0, tahsil: 0, kalanAlacak: 0, odenen: 0, mahsup: 0, kalanBorc: 0, netGiris: 0, eksikKalem: 0, satisEksik: 0, borclu: 0, devreden: 0, kesin: true, gruplar: [] };
   gruplar.forEach(g => {
     const G = grupHesapla(db, g.id);
     const ks = (db.katilim || []).filter(k => k.grupId === g.id);
@@ -97,10 +97,13 @@ function genelDurum(db, secim = {}) {
     // gruba bağlı ödemelerin mahsup edilmemiş (avans) kısmı
     const avans = sum((db.odemeler || []).filter(o => aktif(o) && o.grupId === g.id), o => usdOf(odemeAvans(o), o.pb, o.kur));
     const odenen = mahsup + avans;
-    const x = { grup: g, G, satis, maliyet: G.maliyet, kar: satis - G.maliyet, tahsil, kalanAlacak: satis - tahsil, odenen, mahsup, avans, kalanBorc: G.maliyet - mahsup, netGiris: tahsil - odenen, eksikKalem: G.eksikKalem, satisEksik: G.satisEksik, kesin: G.kesin };
+    const borclu = yd.filter(y => !y.iptal && y.kalanUSD > 0.005).length;
+    const ga = (db.grupAyarlari || []).find(a => a.id === g.id) || {}; const devreden = sum((ga.devreden || []).filter(aktif), d => usdOf(num(d.tutar), d.pb || 'USD', d.kur));
+    const x = { grup: g, G, borclu, devreden, satis, maliyet: G.maliyet, kar: G.kesin ? satis - G.maliyet : null, tahsil, kalanAlacak: satis - tahsil, odenen, mahsup, avans, kalanBorc: G.maliyet - mahsup, netGiris: tahsil - odenen, eksikKalem: G.eksikKalem, satisEksik: G.satisEksik, kesin: G.kesin };
     R.gruplar.push(x);
-    ['satis', 'maliyet', 'kar', 'tahsil', 'kalanAlacak', 'odenen', 'mahsup', 'kalanBorc', 'netGiris', 'eksikKalem', 'satisEksik'].forEach(f => R[f] += x[f]);
+    ['satis', 'maliyet', 'tahsil', 'kalanAlacak', 'odenen', 'mahsup', 'kalanBorc', 'netGiris', 'eksikKalem', 'satisEksik', 'borclu', 'devreden'].forEach(f => R[f] += x[f]);
     if (!x.kesin) R.kesin = false;
+    R.kar = R.kar === null || x.kar === null ? null : R.kar + x.kar;
   });
   return R;
 }

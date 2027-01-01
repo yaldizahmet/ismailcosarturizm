@@ -15,8 +15,10 @@
      grubun şirketi (İsmail Coşar / Begül), TC, pasaport, pasaport geçerlilik, uyruk, ana sistemde olmayan oteller.
    ===================================================================== */
 (function () {
-  const SUPABASE_URL = 'https://wpkjxwbvewwgdclbsdya.supabase.co';
-  const SUPABASE_ANAHTAR = 'sb_publishable_bEXKjIeKKN4JrMkOPy3LQg_ZuSlEQNK';   // herkese açık (publishable) anahtar; admin panelinde de aynısı var
+  // Ayrı test veritabanı (isteğe bağlı): _araclar/finans_v2_derle.py --ayri-test ile üretilen yerel sayfada window.__ufTestVeritabani verilir.
+  const AYRI = window.__ufTestVeritabani && window.__ufTestVeritabani.url ? window.__ufTestVeritabani : null;
+  const SUPABASE_URL = AYRI ? AYRI.url : 'https://wpkjxwbvewwgdclbsdya.supabase.co';
+  const SUPABASE_ANAHTAR = AYRI ? AYRI.anahtar : 'sb_publishable_bEXKjIeKKN4JrMkOPy3LQg_ZuSlEQNK';   // herkese açık (publishable) anahtar; admin panelinde de aynısı var
   const SAYFA = 1000;
 
   const metin = v => (v === null || v === undefined ? '' : String(v));
@@ -96,19 +98,19 @@
   }
 
   /* ---------- Ana yönetim: gruplar, katılımcılar, oteller (okuma) + yeni katılımcı ekleme ---------- */
-  function IsmailCosarAnaSistem(sb, oturum, rol, finans) {
+  function IsmailCosarAnaSistem(sb, oturum, rol, finans, ops = {}) {
     const kul = { id: oturum.user.id, ad: oturum.user.email || 'Kullanıcı', rol, sirketler: ['*'] };
-    return {
+    const A = {
       ad: 'İsmail Coşar Turizm admin paneli (kafileler)',
       sirketFinansta: true, kimlikFinansta: true, otellerFinansta: true,
       kullanici() { return kul; },
       async yukle() {
-        const kafile = await hepsi(() => sb.from('kafileler').select('id,kod,ad,baslangic,bitis,aktif,oteller,tur_turu').order('baslangic', { ascending: false }));
+        const kafile = await hepsi(() => sb.from('kafileler').select('id,kod,ad,baslangic,bitis,aktif,oteller,tur_turu,kapasite').order('baslangic', { ascending: false }));
         // Finansa yalnız aktif gruplar ve daha önce finans kaydı açılmış gruplar gelir (eski/pasif gruplar kalabalık etmesin)
         const v = finans.son || {}; const kayitli = new Set();
         ['katilim', 'paketler', 'maliyetler', 'tahsilatlar', 'odemeler', 'grupAyarlari'].forEach(t => (v[t] || []).forEach(r => { if (r.grupId) kayitli.add(r.grupId); if (t === 'grupAyarlari') kayitli.add(r.id); }));
         const secili = kafile.filter(g => g.aktif !== false || kayitli.has(g.id));
-        const gruplar = secili.map(g => ({ id: g.id, kod: metin(g.kod), ad: metin(g.ad) || metin(g.kod), baslangic: tarih(g.baslangic), bitis: tarih(g.bitis), aktif: g.aktif !== false, turTuru: metin(g.tur_turu) }));
+        const gruplar = secili.map(g => ({ id: g.id, kod: metin(g.kod), ad: metin(g.ad) || metin(g.kod), baslangic: tarih(g.baslangic), bitis: tarih(g.bitis), aktif: g.aktif !== false, turTuru: metin(g.tur_turu), kapasite: parseInt(String(g.kapasite || '').replace(/\D/g, ''), 10) || null }));
         const ids = secili.map(g => g.id);
         const kat = [];
         for (let i = 0; i < ids.length; i += 100) kat.push(...await hepsi(() => sb.from('kafile_katilimcilar').select('id,kafile_id,musteri_id,veli_id').in('kafile_id', ids.slice(i, i + 100)).order('id')));
@@ -157,6 +159,10 @@
         return { id: String(k.id) };
       }
     };
+    // Canlı veritabanındaki TEST sayfası (belge 4) ana yönetime HİÇBİR ŞEY yazmaz: yeni kişi eklenmez, Excel önizlemesinde
+    // "ana yönetimde yok" olarak gösterilir. (Ayrı test veritabanında ekleme serbesttir.)
+    if (ops.anaSistemeYazma === false) delete A.yolcuEkle;
+    return A;
   }
 
   /* ---------- Sayfa ---------- */
@@ -187,7 +193,8 @@
   function testSeridi(sb, rol) {
     const s = document.createElement('div');
     s.style.cssText = 'background:#b3261e;color:#fff;padding:8px 14px;font:13px system-ui,sans-serif;display:flex;gap:10px;align-items:center;flex-wrap:wrap';
-    const t = document.createElement('span'); t.innerHTML = '<b>TEST ORTAMI</b> – Yeni finans modülü. Buradaki finans kayıtları canlı finansı etkilemez. (Gruba yeni yolcu eklemek ana yönetime gerçekten ekler; testte mevcut yolcularla çalışın.)';
+    const t = document.createElement('span'); t.innerHTML = AYRI ? '<b>TEST ORTAMI · AYRI TEST VERİTABANI</b> – Canlı sisteme bağlı değil.'
+      : '<b>TEST ORTAMI</b> – Finans kayıtları ayrı test belgesine yazılır, canlı finansı etkilemez. Ana yönetimdeki gruplar ve yolcular yalnız okunur; bu sayfadan ana yönetime hiçbir şey eklenmez.';
     s.appendChild(t);
     if (rol === 'yonetici') {
       const dugme = (yazi, kaynak, soru) => { const b = document.createElement('button'); b.textContent = yazi; b.style.cssText = 'padding:5px 10px;border-radius:6px;border:1px solid #fff;background:transparent;color:#fff;cursor:pointer';
@@ -200,11 +207,20 @@
     document.body.prepend(s);
   }
 
+  function testGirisi(sb) {   // yalnız --ayri-test sayfasında (ayrı Supabase projesi) kullanılır
+    engel('Ayrı test veritabanı – giriş', 'Test projesinin kullanıcısıyla giriş yapın.', false);
+    const k = document.body.firstChild, f = document.createElement('form');
+    f.innerHTML = '<input name="e" type="email" placeholder="E-posta" required style="display:block;width:100%;margin:8px 0;padding:8px"><input name="s" type="password" placeholder="Şifre" required style="display:block;width:100%;margin:8px 0;padding:8px"><button style="padding:10px 18px;background:#14285a;color:#fff;border:0;border-radius:8px">Giriş</button><p data-h style="color:#b3261e"></p>';
+    f.onsubmit = async ev => { ev.preventDefault(); const { error } = await sb.auth.signInWithPassword({ email: f.e.value, password: f.s.value }); if (error) f.querySelector('[data-h]').textContent = error.message; else location.reload(); };
+    k.appendChild(f);
+  }
+
   async function basla() {
     const belge = window.__ufBelge === 4 ? 4 : 3;
     if (!window.supabase || !window.UmreFinans) return engel('Yüklenemedi', 'Sayfa dosyaları eksik yüklendi. Sayfayı yenileyin.');
     const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANAHTAR);
     const { data: { session } } = await sb.auth.getSession();
+    if (!session && AYRI) return testGirisi(sb);   // ayrı test veritabanı: o projenin test kullanıcısıyla giriş
     if (!session) return engel('Giriş gerekli', 'Finans modülü için önce admin paneline giriş yapın.', true);
     const s = sonHareket();
     if (s && Date.now() - s > SURE) { await sb.auth.signOut(); return engel('Oturum kapatıldı', 'Güvenlik için oturumunuz kapatıldı. Lütfen yeniden giriş yapın.', true); }
@@ -214,11 +230,12 @@
     const { data: rol, error: rh } = await sb.rpc('finans_rolum');
     if (rh || !rol) return engel('Rol okunamadı', (rh && rh.message) || 'Finans rolünüz tanımlı değil.');
     const finans = FinansBelgeAdaptoru(sb, belge);
-    const anaSistem = IsmailCosarAnaSistem(sb, session, rol, finans);
+    const anaSistem = IsmailCosarAnaSistem(sb, session, rol, finans, { anaSistemeYazma: !(belge === 4 && !AYRI) });
     addEventListener('beforeunload', e => { if (finans.bekliyor) { e.preventDefault(); e.returnValue = ''; } });
     if (belge === 4) testSeridi(sb, rol);
     const grupId = new URLSearchParams(location.search).get('grup') || '';   // admin panelindeki grup ekranından gelindiyse o grup açılır
-    await UmreFinans.baslat({ kok: '#umre-finans', adapter: finans, anaSistem, grupId });
+    const ekran = new URLSearchParams(location.search).get('ekran') || '';   // ?ekran=hazir → Hazır Paketler (admin › Gruplar)
+    await UmreFinans.baslat({ kok: '#umre-finans', adapter: finans, anaSistem, grupId, ekran });
     hareketsizlik(sb, finans);
   }
 

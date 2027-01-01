@@ -33,7 +33,7 @@ const etk = (t, c = '') => `<span class="etk ${c}">${esc(t)}</span>`;
 const durumEtk = d => d === 'gercek' ? etk('Gerçekleşen', 'ok') : d === 'tahmini' ? etk('Tahmini', 'uy') : etk('Eksik', 'hk');
 const gizliDeger = '<span class="gizli" title="Yetkiniz yok">•••</span>';
 const mUSD = v => !Yetki.var('alis_fiyati') ? gizliDeger : (v === null || v === undefined || isNaN(v)) ? '<span class="etk hk">eksik</span>' : para(v, 'USD');
-const kUSD = v => !Yetki.var('kar_zarar') ? gizliDeger : (v === null || v === undefined || isNaN(v)) ? '<span class="etk hk">hesaplanamadı</span>' : `<span class="${v < -0.004 ? 'neg' : ''}">${para(v, 'USD')}</span>`;
+const kUSD = v => !Yetki.var('kar_zarar') ? gizliDeger : (v === null || v === undefined || isNaN(v)) ? '<span class="etk uy" title="Bütün maliyetlerin gerçekleşen fiyatı ve satış bedelleri girilince hesaplanır">kesinleşmedi</span>' : `<span class="${v < -0.004 ? 'neg' : ''}">${para(v, 'USD')}</span>`;
 const sUSD = v => (v === null || v === undefined || isNaN(v)) ? '<span class="etk hk">girilmemiş</span>' : para(v, 'USD');
 
 function tablo(kolonlar, satirlar, ops = {}) {
@@ -140,7 +140,7 @@ function ciz() {
   else if (UI.gorunum === 'grup') govde = grupPaneli(ST.grupId, true);
   else govde = (UI.ekranlar[ST.menu] || UI.ekranlar.genel)();
   const sirketSec = `<select data-ch="sirketId" aria-label="Şirket">${opt('', 'Tüm şirketler', ST.sirketId)}${(DB().sirketler || []).filter(s => Yetki.sirketVar(s.id)).map(s => opt(s.id, s.ad, ST.sirketId)).join('')}</select>`;
-  UI.kok.querySelectorAll(':scope > .ust, :scope > nav, :scope > main').forEach(e => e.remove());
+  UI.kok.querySelectorAll(':scope > .ust, :scope > nav, :scope > main, :scope > p').forEach(e => e.remove());
   const html = (UI.gorunum === 'grup' ? '' : `<div class="ust"><div class="logo">İSMAİL COŞAR TURİZM<small>Finans ve Maliyet · V${SURUM}</small></div>
     <div class="sag">${ornek ? '<span class="ornek">TEST ORTAMI – SENTETİK ÖRNEK VERİ</span>' : ''}${ornek && ACT.denemeGorevleri ? '<button class="btn ik" data-act="denemeGorevleri">Deneme görevleri</button>' : ''}${sirketSec}
     ${ornek ? `<select data-act-ch="rol" aria-label="Test rolü">${Object.entries(ROLLER).map(([k, r]) => opt(k, 'Rol: ' + r.ad, u.rol)).join('')}</select>` : `<span class="not">${esc(u.ad || '')}</span>`}</div></div>
@@ -184,17 +184,15 @@ function anaSistemleEsitle(kaydetme) {
   if (n && !kaydetme) Store.kaydet('Ana sistemden otomatik eşitleme: ' + n + ' yolcu');
   return n;
 }
-/* Satış bedeli boşsa (ya da önceden paketten gelmişse) paketin bedeli yazılır: yolcu tipi ve oda tipine göre.
-   Elle girilmiş (kişiye özel) satış bedeli hiçbir zaman değişmez. */
-const yolcuOdasi = k => (k && k.mekke && k.mekke.oda ? k.mekke : k && k.medine && k.medine.oda ? k.medine : null);
+/* Satış bedeli boşsa paketin yolcu tipine göre satış bedeli yazılır (dolu satış bedeli değişmez) */
+/* Paketten gelen satış bedeli (satisKaynak 'paket') oda tipi ya da paket fiyatı değişince yenilenir; elle girilen bedel değişmez */
 function paketSatisUygula(k) {
   if (!k || !Yetki.var('satis_giris')) return false;
   if (girildi(k.satis) && k.satisKaynak !== 'paket') return false;
-  const p = (DB().paketler || []).find(x => x.id === k.paketId); const v = paketSatisFiyati(p, k.tip, yolcuOdasi(k));
+  const p = (DB().paketler || []).find(x => x.id === k.paketId); const v = paketSatisFiyati(p, k.tip, k);
   if (v === null) return false;
-  const pb = p.satisPb || 'USD';
-  if (girildi(k.satis) && yakin(num(k.satis), v) && (k.satisPb || 'USD') === pb) return false;
-  k.satis = v; k.satisPb = pb; k.kur = Kur.goruntu(); k.kurTarihi = (Kur.son() || {}).tarih || bugun(); k.satisKaynak = 'paket';
+  if (girildi(k.satis) && yakin(num(k.satis), v) && (k.satisPb || 'USD') === (p.satisPb || 'USD')) return false;
+  k.satis = v; k.satisPb = p.satisPb || 'USD'; k.kur = Kur.goruntu(); k.kurTarihi = (Kur.son() || {}).tarih || bugun(); k.satisKaynak = 'paket';
   return true;
 }
 /* Dekont (depoya yüklenmiş dosya): kısa süreli güvenli bağlantıyla açılır */

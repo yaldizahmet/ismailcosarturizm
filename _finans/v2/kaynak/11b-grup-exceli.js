@@ -354,9 +354,13 @@ function grupExcelCiz(p, g) {
   const W = A.yolcuW; const ys = W ? W.satirlar : [];
   const yS = d => ys.filter(s => s.durum === d).length;
   const satir = (b, l) => [b, say(l, 'yeni'), say(l, 'degisir'), say(l, 'ayni')];
-  const ozet = tablo([{ b: 'Sayfa' }, { b: 'Yeni', n: 1 }, { b: 'Değişecek (onayla)', n: 1 }, { b: 'Aynı', n: 1 }, { b: 'Not' }], [
+  const yolcuSatiri = ['Yolcular', yS('yeni'), yS('onay'), yS('ayni'), [yS('guncelle') ? yS('guncelle') + ' yolcunun boş alanı doldurulacak' : '', yS('hata') ? yS('hata') + ' hatalı satır alınmaz' : '', yS('mukerrer') ? yS('mukerrer') + ' mükerrer satır alınmaz' : '', yS('yok') ? yS('yok') + ' kişi ana yönetimde yok' : ''].filter(Boolean).join(' · ')];
+  const ozet = A.basit ? tablo([{ b: '' }, { b: 'Yeni', n: 1 }, { b: 'Değişecek (onayla)', n: 1 }, { b: 'Aynı', n: 1 }, { b: 'Not' }], [yolcuSatiri,
+    ...(A.hazir ? [['Hazır paketten eklenecek paket', A.paket.filter(x => x.durum === 'yeni').length, '', '', A.hazir.join(', ') + ' · oteller ve ' + A.hizmet.filter(x => x.durum === 'yeni').length + ' hizmet kalemi hazır paketten']] : []),
+    ['Muafiyet', A.basit.muafKalem, '', A.basit.muafToplam - A.basit.muaf, A.basit.muaf ? `${A.basit.muaf} yolcunun maliyetinden düşülecek` : ''],
+    ['Yolcuya özel uçuş', A.basit.ucus, '', A.basit.ucusToplam - A.basit.ucus, A.basit.ucusToplam ? 'paketteki uçuştan farklı; misafir kendi uçuşunu görür' : 'herkes paketin uçuşuyla']], { id: 'gxOzet' }) : tablo([{ b: 'Sayfa' }, { b: 'Yeni', n: 1 }, { b: 'Değişecek (onayla)', n: 1 }, { b: 'Aynı', n: 1 }, { b: 'Not' }], [
     [...satir('Paketler', A.paket), A.otelYeni.length ? `${A.otelYeni.length} yeni otel ${Store.anaSistem.otellerFinansta ? 'finansın otel listesine' : 'ana yönetime'} eklenecek` : ''],
-    ['Yolcular', yS('yeni'), yS('onay'), yS('ayni'), [yS('guncelle') ? yS('guncelle') + ' yolcunun boş alanı doldurulacak' : '', yS('hata') ? yS('hata') + ' hatalı satır alınmaz' : '', yS('mukerrer') ? yS('mukerrer') + ' mükerrer satır alınmaz' : '', yS('yok') ? yS('yok') + ' kişi ana yönetimde yok' : ''].filter(Boolean).join(' · ')],
+    yolcuSatiri,
     [...satir('Oteller (maliyet kalemi)', A.otel), A.otel.reduce((n, x) => n + x.o.odalar.length, 0) + ' oda satırı'],
     [...satir('Hizmetler (maliyet kalemi)', A.hizmet), ''],
     [...satir('Gün gün program', A.program), A.program.filter(x => x.yeni.paketler.length).length ? A.program.filter(x => x.yeni.paketler.length).length + ' satır pakete özel' : ''],
@@ -376,8 +380,8 @@ function grupExcelCiz(p, g) {
     <div class="arac">${Yetki.var('toplu_aktarim') ? '<button class="btn" data-gxuygula>Yönetici onayıyla aktar</button>' : '<span class="not">Aktarım için yönetici onayı gerekir; bu önizlemeyi yöneticiye iletin.</span>'}</div>`;
   if ($('[data-gxuygula]', el)) $('[data-gxuygula]', el).onclick = () => {
     const degis = !!($('[data-gxdegis]', el) || {}).checked;
-    onayla('Grup Excel’ini uygula', `Paketler, yolcular, otel ve hizmet maliyetleri ${grupAd(g)} grubuna işlenecek${degis ? ' (mevcut kayıtlardaki değişiklikler dahil)' : ''}. Onaylıyor musunuz?`, () => {
-      grupExcelUygula(g, A, degis, p._dosyaAd).then(r => { p.remove(); ST.bolum = 'ozet'; ciz(); bildir(r); }).catch(er => pMesaj(p, [er.message]));
+    onayla(A.hazir && !A.basit ? 'Hazır paketleri ekle' : A.basit ? 'Yolcu Excel’ini uygula' : 'Grup Excel’ini uygula', `${A.hazir && !A.basit ? 'Seçilen paketler, oteller ve maliyetler' : A.basit ? 'Yolcular, muafiyetler ve uçuşlar' : 'Paketler, yolcular, otel ve hizmet maliyetleri'} ${grupAd(g)} grubuna işlenecek${degis ? ' (mevcut kayıtlardaki değişiklikler dahil)' : ''}. Onaylıyor musunuz?`, () => {
+      grupExcelUygula(g, A, degis, p._dosyaAd).then(r => { p.remove(); ST.bolum = A.basit ? 'yolcu' : A.hazir ? 'paket' : 'ozet'; ciz(); bildir(r); }).catch(er => pMesaj(p, [er.message]));
     }, { dugme: 'Uygula' });
   };
 }
@@ -389,6 +393,7 @@ function grupExcelCiz(p, g) {
 async function grupExcelUygula(g, A, degis, dosyaAd) {
   Yetki.iste('toplu_aktarim'); Yetki.iste('maliyet_giris');
   if (A.hatalar.length && !A.paket.length && !A.yolcuW && !A.otel.length && !A.hizmet.length && !A.program.length) throw new Error('Aktarılacak geçerli satır yok');
+  if (A.basit) Yetki.iste('maliyet_giris');
   const db = DB(); const ozet = { paket: 0, yolcu: 0, otel: 0, hizmet: 0, program: 0 };
   const W = A.yolcuW;
   const secilen = W ? W.satirlar.filter(s => ['yeni', 'guncelle'].includes(s.durum) || (s.durum === 'onay' && degis)) : [];
@@ -423,20 +428,21 @@ async function grupExcelUygula(g, A, degis, dosyaAd) {
     // Yolcular
     if (W && secilen.length) { W.satirlar.forEach(s => { if (s.F && s.F.paketId) s.F.paketId = pid(s.F.paketId); }); await yolcuSatirlariniUygula(W, secilen, { kaydetme: true, eklenen }); ozet.yolcu = secilen.length; }
     // satış bedeli boş olan yolculara paket bedeli (paket bedeli bu dosyada değiştiyse de yalnız boşlar dolar)
+    if (A.paketSonra) A.paketSonra(db);   // hazır paket: oda tipine göre satış bedelleri
     db.katilim.filter(k => k.grupId === g.id && aktif(k) && k.paketId).forEach(paketSatisUygula);
     // Otel ve hizmet maliyetleri
     const kur = Kur.goruntu(); const kurTarihi = (Kur.son() || {}).tarih || bugun();
     A.otel.forEach(x => {
       if (x.durum === 'ayni') return;
       const o = x.o; const pId = pid(o.paket.id); const firmaId = o.firma ? firmaBulVeyaEkle(db, o.firma).id : '';
-      const yeniOdalar = o.odalar.map(r => ({ id: 'oda-' + uid(), paketId: pId, oda: r.oda, kap: r.kap, adet: r.adet, gecelik: r.gecelik, gercekGecelik: r.gercekGecelik, durum: 'aktif' }));
+      const yeniOdalar = o.odalar.map(r => ({ id: 'oda-' + uid(), paketId: pId, oda: r.oda, kap: r.kap, adet: r.adet, ...(r.hesaplandi ? { otomatik: true } : {}), gecelik: r.gecelik, gercekGecelik: r.gercekGecelik, durum: 'aktif' }));
       if (x.durum === 'yeni') {
         db.maliyetler.push({ id: 'mal-' + uid(), grupId: g.id, sirketId: sid, kalem: x.kalem, ad: x.ad, firmaId, otelId: otelId(o.otelId), sehir: o.sehir, yontem: 'otel', paketler: [pId], odalar: yeniOdalar, ilaveGecelik: o.ilave, gercekIlaveGecelik: o.gercekIlave, fiyat: null, gercekFiyat: null, pb: o.pb, kur, kurTarihi, aciklama: 'Organizasyon Excel’inden', durum: 'aktif' });
         hizmetHatirla(db, x.ad, x.kalem); ozet.otel++;
       } else {
         const m = x.eski; m.odalar = m.odalar || [];
         o.odalar.forEach(r => { const e = m.odalar.find(z => aktif(z) && z.oda === r.oda && (z.paketId || pId) === pId && (r.oda !== 'ozel' || num(z.kap) === num(r.kap)));
-          if (!e) m.odalar.push({ id: 'oda-' + uid(), paketId: pId, oda: r.oda, kap: r.kap, adet: r.adet, gecelik: r.gecelik, gercekGecelik: r.gercekGecelik, durum: 'aktif' });
+          if (!e) m.odalar.push({ id: 'oda-' + uid(), paketId: pId, oda: r.oda, kap: r.kap, adet: r.adet, ...(r.hesaplandi ? { otomatik: true } : {}), gecelik: r.gecelik, gercekGecelik: r.gercekGecelik, durum: 'aktif' });
           else { if (!r.hesaplandi && (degis || !girildi(e.adet))) e.adet = r.adet; ['gecelik', 'gercekGecelik'].forEach(f => { if (r[f] !== null && (degis || !girildi(e[f]))) e[f] = r[f]; }); } });
         if (o.ilave !== null && (degis || !girildi(m.ilaveGecelik))) m.ilaveGecelik = o.ilave; if (o.gercekIlave !== null && (degis || !girildi(m.gercekIlaveGecelik))) m.gercekIlaveGecelik = o.gercekIlave;
         if (degis) { if (firmaId) m.firmaId = firmaId; m.pb = o.pb; } else if (!m.firmaId && firmaId) m.firmaId = firmaId;
@@ -465,9 +471,11 @@ async function grupExcelUygula(g, A, degis, dosyaAd) {
       if (x.durum === 'yeni') { db.programlar.push({ id: 'prg-' + uid(), grupId: g.id, durum: 'aktif', ...y }); ozet.program++; }
       else { const e = x.eski; ['yer', 'konum', 'aciklama'].forEach(f => { if (y[f] && (degis || !e[f])) e[f] = y[f]; }); if (degis || !(e.paketler || []).length) e.paketler = y.paketler; ozet.program++; }
     });
-    const metin = `${ozet.paket} paket, ${ozet.yolcu} yolcu, ${ozet.otel} otel kalemi, ${ozet.hizmet} hizmet kalemi, ${ozet.program} program satırı`;
-    aktarimKaydet(g, once, dosyaAd, 'Organizasyon Excel’i: ' + metin, eklenen);
-    Store.kaydet('Organizasyon Excel’i: ' + metin);
-    return `Organizasyon Excel’i uygulandı: ${metin}${eklenen.length ? ` · ana yönetime ${eklenen.length} yeni kişi eklendi` : ''}`;
+    const ekSay = A.sonra ? A.sonra(db, degis) : 0;   // basit yolcu Excel’i: muafiyet ve yolcuya özel uçuş (aynı kayıtta)
+    const metin = A.basit ? `${ozet.paket ? ozet.paket + ' hazır paket, ' : ''}${ozet.yolcu} yolcu${ekSay ? `, ${ekSay} muafiyet/uçuş bilgisi` : ''}` : `${ozet.paket} paket, ${ozet.yolcu} yolcu, ${ozet.otel} otel kalemi, ${ozet.hizmet} hizmet kalemi, ${ozet.program} program satırı`;
+    const tur = A.hazir && !A.basit ? 'Hazır paketler' : A.basit ? 'Yolcu Excel’i' : 'Organizasyon Excel’i';
+    aktarimKaydet(g, once, dosyaAd, tur + ': ' + metin, eklenen);
+    Store.kaydet(tur + ': ' + metin);
+    return `${tur} uygulandı: ${metin}${eklenen.length ? ` · ana yönetime ${eklenen.length} yeni kişi eklendi` : ''}`;
   } catch (e) { Store.geriAl(); Store.hostYenile(); throw e; }
 }

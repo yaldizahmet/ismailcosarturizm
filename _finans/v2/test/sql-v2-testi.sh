@@ -119,6 +119,16 @@ basari "operasyon hazır program şablonu girer" kay $OPS "v || '{\"programSablo
 hata "satış şablon giremez" "Rolünüz \(satis\)" kay $SAT "jsonb_set(v, '{paketSablonlari,0,ad}', '\"Değişti\"')"
 hata "şablon silinemez (yalnız iptal)" "silinemez \(paketSablonlari: ps1\)" kay $OPS "v - 'paketSablonlari'"
 esit "operasyon yine tahsilat giremez" "$(kay $OPS "v || '{\"tahsilatlar\":[{\"id\":\"t-x\"}]}'" 2>&1 | grep -c 'Rolünüz (operasyon)')" "1"
+# V2.3: hazır paketler + yolcuya özel uçuş
+hata "V2.3 öncesi: operasyon hazır paket giremez" "Rolünüz \(operasyon\)" kay $OPS "v || '{\"hazirPaketler\":[{\"id\":\"hp1\",\"ad\":\"13 gece 14 gün\"}]}'"
+M4="$S/20270101030000_finans_v23.sql"
+o=$(psql -X -q -v ON_ERROR_STOP=1 -d $DB -f "$M4" 2>&1) && ok "V2.3 geçişi uygulandı" || no "V2.3 geçişi" "$o"
+o=$(psql -X -q -v ON_ERROR_STOP=1 -d $DB -f "$M4" 2>&1) && ok "V2.3 geçişi ikinci kez" || no "V2.3 geçişi ikinci kez" "$o"
+grep -v '^ *--' "$M4" | grep -qiE '\b(drop table|truncate|delete from|drop function|drop schema|alter table)\b' && no "V2.3 geçişinde tablo değişikliği yok" "bulundu" || ok "V2.3 geçişinde tablo değişikliği/DROP/DELETE yok"
+basari "operasyon hazır paket girer" kay $OPS "v || '{\"hazirPaketler\":[{\"id\":\"hp1\",\"ad\":\"13 gece 14 gün\"}]}'"
+basari "operasyon hazır program şablonu yine girer" kay $OPS "jsonb_set(v, '{programSablonlari,0,ad}', '\"Standart 2\"')"
+hata "operasyon ayarları değiştiremez (yalnız yönetici)" "Rolünüz \(operasyon\)" kay $OPS "v || '{\"ayarlar\":[{\"id\":\"genel\"}]}'"
+hata "satış hazır paket giremez" "Rolünüz \(satis\)" kay $SAT "jsonb_set(v, '{hazirPaketler,0,ad}', '\"Değişti\"')"
 # Dekont deposu
 esit "dekont deposu özel (public=false), 10 MB" "$(q "select public::text||':'||file_size_limit from storage.buckets where id='finans-dekont'")" "false:10485760"
 basari "finans yetkilisi dekont yükler" qu $MUH "insert into storage.objects(bucket_id, name) values ('finans-dekont', 'belge3/2026-12/a.pdf')"
@@ -132,7 +142,7 @@ K1=aaaaaaaa-0000-0000-0000-000000000001; K2=aaaaaaaa-0000-0000-0000-000000000002
 q "INSERT INTO public.kafileler(id,kod,ad,oteller) VALUES ('$K1','OCAK27','Ocak','[{\"sehir\":\"Mekke\",\"ad\":\"Mekke Test Oteli\",\"adres\":\"Test Cad. 1\",\"adres_ar\":\"عنوان\",\"tel\":\"+966 1\",\"konum\":\"https://maps/1\"}]'),('$K2','SUBAT27','Şubat','[]');
 INSERT INTO public.kafile_katilimcilar(id,kafile_id,erisim) VALUES (101,'$K1','aaa111'),(102,'$K1','bbb222'),(103,'$K1','ccc333'),(201,'$K2','ddd444');" >/dev/null
 VERI="{$SIR,\"paketler\":[{\"id\":\"p10\",\"grupId\":\"$K1\",\"ad\":\"10 günlük\",\"sure\":10,\"mekkeOtelId\":\"otel:mekke:mekke test oteli\",\"medineOtelId\":\"fotel-1\",\"mekkeGiris\":\"2027-01-10\",\"ucusDonusNo\":\"TK 1\",\"ucusDonusKalkis\":\"14:00\",\"satis\":{\"yetiskin\":2150},\"durum\":\"aktif\"},{\"id\":\"p20\",\"grupId\":\"$K1\",\"ad\":\"20 günlük\",\"durum\":\"aktif\"}],
-\"katilim\":[{\"id\":\"k1\",\"yolcuId\":\"101\",\"grupId\":\"$K1\",\"paketId\":\"p10\",\"satis\":2150,\"kimlik\":{\"tc\":\"10000000146\",\"pasaport\":\"U1\"},\"mekke\":{\"no\":\"512\"},\"hizmetDisi\":{\"m2\":true},\"durum\":\"aktif\"},{\"id\":\"k2\",\"yolcuId\":\"102\",\"grupId\":\"$K1\",\"paketId\":\"p20\",\"durum\":\"aktif\"},{\"id\":\"k3\",\"yolcuId\":\"103\",\"grupId\":\"$K1\",\"paketId\":\"p20\",\"durum\":\"iptal\"}],
+\"katilim\":[{\"id\":\"k1\",\"yolcuId\":\"101\",\"grupId\":\"$K1\",\"paketId\":\"p10\",\"satis\":2150,\"kimlik\":{\"tc\":\"10000000146\",\"pasaport\":\"U1\"},\"mekke\":{\"no\":\"512\"},\"hizmetDisi\":{\"m2\":true},\"durum\":\"aktif\"},{\"id\":\"k2\",\"yolcuId\":\"102\",\"grupId\":\"$K1\",\"paketId\":\"p20\",\"ucus\":{\"DonusKalkis\":\"03:15\",\"DonusInisTarih\":\"2027-01-24\"},\"durum\":\"aktif\"},{\"id\":\"k3\",\"yolcuId\":\"103\",\"grupId\":\"$K1\",\"paketId\":\"p20\",\"durum\":\"iptal\"}],
 \"ekOteller\":[{\"id\":\"fotel-1\",\"ad\":\"Medine Finans Oteli\",\"sehir\":\"Medine\",\"adres\":\"Medine adres\",\"harita\":\"https://maps/2\",\"durum\":\"aktif\"}],
 \"maliyetler\":[{\"id\":\"m1\",\"grupId\":\"$K1\",\"ad\":\"Vize\",\"yontem\":\"kisi\",\"fiyat\":140,\"firmaId\":\"f1\",\"paketler\":[],\"durum\":\"aktif\"},{\"id\":\"m2\",\"grupId\":\"$K1\",\"ad\":\"Hızlı tren\",\"yontem\":\"kisi\",\"fiyat\":250,\"paketler\":[\"p10\",\"p20\"],\"durum\":\"aktif\"},{\"id\":\"m3\",\"grupId\":\"$K1\",\"ad\":\"Taif turu\",\"yontem\":\"kisi\",\"paketler\":[\"p20\"],\"durum\":\"aktif\"},{\"id\":\"m4\",\"grupId\":\"$K1\",\"ad\":\"Mekke oteli\",\"yontem\":\"otel\",\"paketler\":[],\"durum\":\"aktif\"}],
 \"programlar\":[{\"id\":\"r1\",\"grupId\":\"$K1\",\"tarih\":\"2027-01-12\",\"saat\":\"09:00\",\"baslik\":\"Umre ibadeti\",\"paketler\":[],\"durum\":\"aktif\"},{\"id\":\"r2\",\"grupId\":\"$K1\",\"tarih\":\"2027-01-22\",\"baslik\":\"Taif ziyareti\",\"paketler\":[\"p20\"],\"durum\":\"aktif\"},{\"id\":\"r3\",\"grupId\":\"$K1\",\"tarih\":\"2027-01-13\",\"baslik\":\"İptal satır\",\"paketler\":[],\"durum\":\"iptal\"},{\"id\":\"r4\",\"grupId\":\"$K2\",\"tarih\":\"2027-02-01\",\"baslik\":\"Başka grup\",\"paketler\":[],\"durum\":\"aktif\"}]}"
@@ -148,6 +158,7 @@ esit "misafir A: dahil hizmetler (otel yok, kişiye özel hariç tutulan yok)" "
 echo "$A" | grep -qiE 'fiyat|satis|2150|140|250|kimlik|10000000146|firma|maliyet|"f1"' && no "misafir çıktısında fiyat/satış/TC/firma yok" "$A" || ok "misafir çıktısında fiyat/satış/TC/firma yok"
 B=$(mis "'OCAK27', array['bbb222'], 4::smallint")
 esit "misafir B (20 günlük): ortak + Taif" "$(echo "$B" | jq -c '[.[0].program[].baslik]')" '["Umre ibadeti","Taif ziyareti"]'
+esit "misafir B: yolcuya özel dönüş uçuşu (kalkış, iniş tarihi) paketteki yerine" "$(echo "$B" | jq -r '.[0].paket.donusUcusu | .kalkis+"|"+.inisTarih')" "03:15|2027-01-24"
 esit "misafir B: Taif turu hizmeti görünür" "$(echo "$B" | jq -c '.[0].paket.hizmetler | sort')" '["Hızlı tren","Taif turu","Vize"]'
 esit "aynı telefonda iki kişi: iki ayrı paket bilgisi" "$(mis "'OCAK27', array['aaa111','BBB222'], 4::smallint" | jq -c '[.[].paket.ad]')" '["10 günlük","20 günlük"]'
 esit "yanlış erişim kodu: bilgi yok" "$(mis "'OCAK27', array['zzz999'], 4::smallint")" "[]"
