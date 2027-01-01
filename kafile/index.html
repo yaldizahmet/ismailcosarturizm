@@ -108,6 +108,7 @@ a{color:#8A6516}
 .paylas-kutu img{width:100%;border-radius:12px;display:block}
 #paylasOnizleme{display:flex;flex-direction:column}
 .bolum-baslik{font-family:var(--ff-b);font-size:20px;font-weight:700;margin-top:6px}
+.tesbih-dugme{width:150px;height:150px;border-radius:50%;background:var(--navy);border:4px solid var(--gold);color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;margin:4px auto;font-family:inherit;cursor:pointer}.tesbih-dugme b{font-size:44px;line-height:1}.tesbih-dugme span{font-size:13px;color:var(--goldl,#f3dfae)}.tesbih-sec{display:flex;gap:6px;justify-content:center;flex-wrap:wrap}.tesbih-sec button{padding:7px 12px;border-radius:16px;border:1.5px solid var(--cizgi,#ddd);background:#fff;font:inherit;font-weight:600;color:var(--navy)}.tesbih-sec button[aria-pressed=true]{border-color:var(--gold);background:var(--goldp)}.tur-satir{display:block;padding:9px 0;border-bottom:1px solid var(--cizgi,#eee);color:inherit;text-decoration:none}.tur-satir b{color:var(--navy);display:block}.sonra-kisayol{display:flex;gap:8px}.sonra-kisayol button{flex:1;text-align:left;padding:14px;border-radius:14px;border:1px solid var(--cizgi,#e5e5e5);background:#fff;font:inherit;color:var(--yazi);display:flex;flex-direction:column;gap:2px;cursor:pointer}.sonra-kisayol b{color:var(--navy)}
 .dua-liste{display:flex;flex-direction:column;gap:8px}.dua-kat{font-size:13px;font-weight:700;color:var(--soluk);letter-spacing:.5px;text-transform:uppercase;margin-top:4px}
 .dua{background:#fff;border:1px solid var(--cizgi);border-radius:14px;padding:0 14px}.dua[open]{border-color:var(--gold)}
 .dua summary{min-height:50px;display:flex;align-items:center;font-weight:700;font-size:16px;cursor:pointer;list-style:none}.dua summary::-webkit-details-marker{display:none}
@@ -409,7 +410,7 @@ details.tum[open] summary::after{content:'▴'}
   var S = {
     kod: oku('kafile-kod', ''), veri: null, sekme: 'bugun', guncelleme: null, cevrimdisi: false,
     sayac: oku('kafile-sayac', { mod: 'tavaf', tavaf: 0, say: 0 }), valiz: oku('kafile-valiz', {}), gecmis: oku('kafile-gecmis', []),
-    sehirSecim: oku('kafile-sehir', null), mekanlar: oku('kafile-mekanlar', []), dualar: oku('kafile-dualar', []), duaAcik: {}, kur: oku('kafile-kur', null), doviz: { birim: null, tutar: '100', yon: 'yabanci' }, rehberSehir: null, kible: null, konumVakit: oku('kafile-konum', null), konumHata: null, bildirim: 'bilinmiyor', yukleIstemi: null, iosIpucu: !oku('kafile-ios-kapat', false)
+    sonra: null, turlar: oku('kafile-turlar', null), tesbih: oku('kafile-tesbih', { n: 0, hedef: 33 }), sehirSecim: oku('kafile-sehir', null), mekanlar: oku('kafile-mekanlar', []), dualar: oku('kafile-dualar', []), duaAcik: {}, kur: oku('kafile-kur', null), doviz: { birim: null, tutar: '100', yon: 'yabanci' }, rehberSehir: null, kible: null, konumVakit: oku('kafile-konum', null), konumHata: null, bildirim: 'bilinmiyor', yukleIstemi: null, iosIpucu: !oku('kafile-ios-kapat', false)
   };
 
   // ── veri ──
@@ -530,12 +531,19 @@ details.tum[open] summary::after{content:'▴'}
   function yenile(sessiz) {
     if (!S.kod) return Promise.resolve();
     return kafileGetir(S.kod).then(function (v) {
-      if (!v) { // kafile silinmiş ya da pasif
-        sil('kafile-veri-' + S.kod); sil('kafile-kod'); S.kod = ''; S.veri = null;
-        girisGoster('Bu grup artık aktif değil. Yeni bir kodunuz varsa girin.'); return;
+      if (!v) { // grup pasife alınmış (tur bitti) ya da silinmiş
+        var kod0 = S.kod;
+        return turSonrasiGetir(kod0, kisiler()).then(function (r) {
+          if (r) { sonraGir(kod0, r); return; }
+          sil('kafile-veri-' + kod0); sil('kafile-sonra-' + kod0); sil('kafile-kod'); S.kod = ''; S.veri = null; S.sonra = null;
+          girisGoster('Bu grup artık aktif değil. Yeni bir kodunuz varsa girin.');
+        });
       }
+      var sonradan = !!S.sonra; // grup yeniden aktif edildiyse normal uygulamaya dön
+      S.sonra = null; if (sonradan) sil('kafile-sonra-' + S.kod);
       S.veri = v; S.cevrimdisi = false; S.guncelleme = Date.now();
       yaz('kafile-veri-' + S.kod, { veri: v, zaman: S.guncelleme });
+      if (sonradan) { uygulamaGoster(); return; }
       ciz(); yarismaYukle(); biletYenile();
     }).catch(function () {
       S.cevrimdisi = true;
@@ -556,7 +564,11 @@ details.tum[open] summary::after{content:'▴'}
     var btn = $('girisBtn'); btn.disabled = true;
     kafileGetir(kod).then(function (v) {
       btn.disabled = false;
-      if (!v) { girisGoster('Bu kodla aktif bir grup bulunamadı. Kodu kontrol edip tekrar deneyin.'); return; }
+      if (!v) { // yolculuğu bitmiş (pasif) grup: tur sonrası moduyla girilir
+        return turSonrasiGetir(kod, oku('kafile-kisi-' + kod, [])).then(function (r) {
+          if (r) sonraGir(kod, r); else girisGoster('Bu kodla bir grup bulunamadı. Kodu kontrol edip tekrar deneyin.');
+        });
+      }
       S.kod = kod; S.veri = v; S.guncelleme = Date.now(); S.cevrimdisi = false; S.sekme = 'bugun';
       yaz('kafile-kod', kod); yaz('kafile-veri-' + kod, { veri: v, zaman: S.guncelleme });
       S.karsilama = !oku('kafile-karsilandi-' + kod, false);
@@ -604,7 +616,7 @@ details.tum[open] summary::after{content:'▴'}
     if (!confirm('Bu telefondan gruptan çıkılsın mı? Tekrar girmek için kodu yeniden girmeniz gerekir.')) return;
     bildirimKapat(true);
     sil('kafile-kisi-' + S.kod); sil('kafile-bilet-' + S.kod); sil('kafile-paket-' + S.kod);
-    sil('kafile-veri-' + S.kod); sil('kafile-kod'); S.kod = ''; S.veri = null; $('kodKutu').value = ''; girisGoster();
+    sil('kafile-veri-' + S.kod); sil('kafile-sonra-' + S.kod); sil('kafile-kod'); S.kod = ''; S.veri = null; S.sonra = null; $('kodKutu').value = ''; girisGoster();
   }
 
   // ── Biletlerim: kişisel linkle (#KOD~erisim) gelen kişilerin biletleri ──
@@ -795,14 +807,59 @@ details.tum[open] summary::after{content:'▴'}
   function markaSatiri() {
     return '<div class="marka-satir"><div class="marka"><img src="logo.png" alt="İsmail Coşar Turizm" width="140" height="34"></div>' +
       '<div class="marka-tur">' + esc(S.veri.ad || '') + '</div>' +
-      (S.karsilama ? '' : (kisiler().length ? '<button type="button" class="kisi-ikon" id="kisiIkon" data-eylem="profil-menu" aria-label="Profil menüsü" aria-haspopup="menu" aria-expanded="' + !!S.profilMenu + '">' + IKON.kisi + '</button>' + profilMenuHtml() : '') +
+      (S.karsilama || S.sonra ? '' : (kisiler().length ? '<button type="button" class="kisi-ikon" id="kisiIkon" data-eylem="profil-menu" aria-label="Profil menüsü" aria-haspopup="menu" aria-expanded="' + !!S.profilMenu + '">' + IKON.kisi + '</button>' + profilMenuHtml() : '') +
         '<button type="button" class="zil" data-sekme="duyurular" aria-label="Duyurular"' + (S.sekme === 'duyurular' ? ' aria-current="page"' : '') + '>' + IKON.zil + (okunmamisVar() ? '<span class="nokta"></span>' : '') + '</button>') + '</div>';
   }
+  // ── Tur sonrası modu: grup pasife alınınca uygulama kapanmaz. Grubun otel, program, bilet ve duyuruları
+  //    gösterilmez; hatıra, namaz vakitleri (bulunduğu yere göre), kıble, dualar, tesbih ve yaklaşan turlar kalır. ──
+  function turSonrasiGetir(kod, erisim) {
+    return rpc('misafir_tur_sonrasi', { p_kod: kod, p_erisim: Array.isArray(erisim) ? erisim.slice(0, 10) : [] }).then(function (r) { return r && r.ad ? r : null; }).catch(function () { return oku('kafile-sonra-' + kod, null); });
+  }
+  function sonraGir(kod, r) {
+    S.kod = kod; S.sonra = r; S.karsilama = false; S.cevrimdisi = false;
+    if (['bugun', 'vakitler'].indexOf(S.sekme) < 0) S.sekme = 'bugun';
+    S.veri = { kod: kod, ad: r.ad, tur_turu: r.tur_turu, baslangic: r.baslangic, bitis: r.bitis, rehber_ad: r.rehber_ad, yorum_link: r.yorum_link, oteller: [], program: [], duyurular: [] };
+    yaz('kafile-kod', kod); yaz('kafile-sonra-' + kod, r); sil('kafile-veri-' + kod); sil('kafile-bilet-' + kod); sil('kafile-paket-' + kod);
+    $('giris').hidden = true; $('uygulama').hidden = false; ciz(); turlariGetir();
+  }
+  function turlariGetir() {
+    if (turlariGetir.yuk) return; turlariGetir.yuk = true;
+    fetch(SB_URL + '/rest/v1/turlar?select=id,kategori,baslik,tarih,donus_tarihi,sure&aktif=eq.true&tarih=gte.' + simdi().tarih + '&order=tarih.asc&limit=6', { headers: { 'apikey': SB_KEY, 'Authorization': 'Bearer ' + SB_KEY }, cache: 'no-store' })
+      .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+      .then(function (l) { if (!Array.isArray(l)) return; S.turlar = l; yaz('kafile-turlar', l); if (S.sonra && S.sekme === 'bugun') ciz(); })
+      .catch(function () {}).then(function () { setTimeout(function () { turlariGetir.yuk = false; }, 300000); });
+  }
+  function sonraEkrani() {
+    var r = S.sonra, tip = r.tur_turu === 'hac' ? 'hac' : r.tur_turu === 'kultur' ? 'kultur' : 'umre';
+    var dilek = tip === 'hac' ? 'Haccınız mebrur olsun' : tip === 'umre' ? 'Umreniz kabul olsun' : 'Bizimle yolculuk ettiğiniz için teşekkür ederiz';
+    var adlar = (r.kisiler || []).map(function (x) { return String(x || '').trim().split(/\s+/)[0]; }).filter(Boolean);
+    var tb = S.tesbih || { n: 0, hedef: 33 }, hd = tb.hedef || 0;
+    var h = '<header class="bas"><h1>' + esc(r.ad) + '</h1><div class="bas-alt">Yolculuk tamamlandı</div></header><div class="icerik">';
+    h += '<div class="altin-kart" id="sonraHatira"><div class="kart-etiket">' + (adlar.length ? esc(adlar.join(', ')) + ' · ' : '') + 'Yolculuk tamamlandı</div>' +
+      '<div style="font-family:var(--ff-b);font-size:22px;font-weight:700">' + esc(dilek) + ' 🤲</div>' +
+      '<div>' + esc(r.ad) + (r.baslangic ? ' · ' + esc(tarihYaz(r.baslangic)) + (r.bitis ? ' – ' + esc(tarihYaz(r.bitis)) : '') : '') + '</div>' +
+      (r.rehber_ad ? '<div class="kucuk-not">Rehberiniz: ' + esc(r.rehber_ad) + '</div>' : '') + '</div>';
+    h += '<div class="sonra-kisayol"><button type="button" data-sekme="vakitler"><span style="font-size:22px">🕌</span><b>Namaz vakitleri</b><span class="kucuk-not">Bulunduğunuz yere göre, kıble pusulası</span></button></div>';
+    if (tip !== 'kultur') h += dualarBolumu();
+    h += '<div class="kart" id="tesbihKart"><div class="kart-etiket">📿 Tesbih</div><button type="button" class="tesbih-dugme" data-eylem="tesbih-say" aria-label="Tesbih: ' + tb.n + '. Saymak için dokunun"><b id="tesbihSayi">' + (hd ? tb.n % hd : tb.n) + '</b><span>' + (hd ? '/ ' + hd : 'sınırsız') + (hd && Math.floor(tb.n / hd) ? ' · ' + Math.floor(tb.n / hd) + ' tur' : '') + '</span></button>' +
+      '<div class="tesbih-sec">' + [33, 99, 0].map(function (x) { return '<button type="button" data-eylem="tesbih-hedef" data-h="' + x + '" aria-pressed="' + (hd === x) + '">' + (x || 'Sınırsız') + '</button>'; }).join('') +
+      '<button type="button" data-eylem="tesbih-sifir" style="color:var(--kirmizi);border-color:transparent">Sıfırla (' + tb.n + ')</button></div></div>';
+    var tl = S.turlar || [];
+    if (tl.length) h += '<div class="kart" id="sonraTurlar"><div class="kart-etiket">✈️ Yaklaşan turlarımız</div>' + tl.map(function (x) {
+      return '<a class="tur-satir" href="../tur/' + encodeURIComponent(x.id) + '.html" target="_blank" rel="noopener"><b>' + esc(x.baslik) + '</b><span class="kucuk-not">' +
+        esc([x.tarih ? tarihYaz(x.tarih) + (x.donus_tarihi ? ' – ' + tarihYaz(x.donus_tarihi) : '') : '', x.sure || ''].filter(Boolean).join(' · ')) + ' ›</span></a>'; }).join('') +
+      '<a class="btn-cizgi" href="https://wa.me/905331980781?text=' + encodeURIComponent('Merhaba, turlarınız hakkında bilgi almak istiyorum.') + '" target="_blank" rel="noopener">💬 WhatsApp\'tan bilgi al</a></div>';
+    if (r.yorum_link && /^https:\/\//.test(r.yorum_link)) h += '<div class="kart"><div class="kart-etiket">⭐ Yolculuğunuzu değerlendirin</div><p>Görüşleriniz bizim için değerli. Birkaç cümlelik yorumunuz, sonraki misafirlerimize yol gösterir.</p><a class="btn-dolu" href="' + esc(r.yorum_link) + '" target="_blank" rel="noopener">Yorum yaz</a></div>';
+    h += '<div class="kart"><div class="kart-etiket">💌 Tanıdıklarınıza önerin</div><p>Yolculuğumuzu beğendiyseniz sitemizi yakınlarınızla paylaşabilirsiniz.</p><button type="button" class="btn-cizgi" data-eylem="sonra-paylas">Paylaş</button></div>';
+    h += '<button type="button" class="btn-ince" data-eylem="cikis">Yeni bir grupla giriş yap</button>';
+    return h + '</div>';
+  }
+
   function ciz() {
     if (!S.veri) return;
     var e = $('ekran');
     var menu = document.querySelector('.alt-menu'); if (menu) menu.hidden = !!S.karsilama;
-    var f = S.karsilama ? karsilamaEkrani : { bugun: bugunEkrani, biletler: biletlerEkrani, eglence: eglenceEkrani, duyurular: duyurularEkrani, rehber: rehberEkrani, vakitler: vakitlerEkrani, acil: acilEkrani }[S.sekme] || bugunEkrani;
+    var f = S.sonra ? (S.sekme === 'vakitler' ? vakitlerEkrani : sonraEkrani) : S.karsilama ? karsilamaEkrani : { bugun: bugunEkrani, biletler: biletlerEkrani, eglence: eglenceEkrani, duyurular: duyurularEkrani, rehber: rehberEkrani, vakitler: vakitlerEkrani, acil: acilEkrani }[S.sekme] || bugunEkrani;
     var acikMi = !!(e.querySelector('details.tum') && e.querySelector('details.tum').open); // yenilemede "Tüm program" açık kalsın
     var ay = $('anketYorum'), ayOdak = !!ay && document.activeElement === ay; if (ay && anket) anket.yorum = ay.value; // yazılan anket yorumu yenilemede kaybolmasın
     if (S.sekme === 'duyurular' && !S.karsilama) okunduYap(); // zildeki nokta bu ekranda hemen kalksın
@@ -813,7 +870,7 @@ details.tum[open] summary::after{content:'▴'}
     var var_ = okunmamisVar();
     // okunmamış duyuru işareti her ekranın üstündeki zilde (markaSatiri); alt menüde ayrı işaret yok
     var aktifSekme = S.sekme === 'duyurular' || S.sekme === 'biletler' ? 'bugun' : S.sekme; // duyurular Bugün'ün alt sayfası (zilden açılır)
-    document.querySelectorAll('.alt-menu button').forEach(function (b) { if (b.getAttribute('data-sekme') === aktifSekme) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
+    document.querySelectorAll('.alt-menu button').forEach(function (b) { b.hidden = !!S.sonra && ['bugun', 'vakitler'].indexOf(b.getAttribute('data-sekme')) < 0; if (b.getAttribute('data-sekme') === aktifSekme) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
     if (S.sekme === 'vakitler') pusulaCiz();
     haritalariKur();
     if (S.sekme === 'vakitler' && !S.kible && !S.kibleOto) kibleOtomatik();
@@ -1470,7 +1527,7 @@ details.tum[open] summary::after{content:'▴'}
     dualariGetir.yuk = true;
     fetch(SB_URL + '/rest/v1/dualar?select=id,kategori,baslik,arapca,okunus,anlam,aciklama,tur_turleri,sira&yayinda=eq.true&order=kategori.asc,sira.asc', { headers: { 'apikey': SB_KEY, 'Authorization': 'Bearer ' + SB_KEY }, cache: 'no-store' })
       .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
-      .then(function (l) { if (!Array.isArray(l)) return; var once = JSON.stringify(S.dualar); S.dualar = l; yaz('kafile-dualar', l); if (S.sekme === 'rehber' && once !== JSON.stringify(l)) ciz(); })
+      .then(function (l) { if (!Array.isArray(l)) return; var once = JSON.stringify(S.dualar); S.dualar = l; yaz('kafile-dualar', l); if ((S.sekme === 'rehber' || (S.sonra && S.sekme === 'bugun')) && once !== JSON.stringify(l)) ciz(); })
       .catch(function () {}).then(function () { setTimeout(function () { dualariGetir.yuk = false; }, 300000); });
   }
   function dualarBolumu() {
@@ -1674,7 +1731,7 @@ details.tum[open] summary::after{content:'▴'}
   }
   var VAKIT_ADLARI = [['imsak', 'İmsak'], ['gunes', 'Güneş'], ['ogle', 'Öğle'], ['ikindi', 'İkindi'], ['aksam', 'Akşam'], ['yatsi', 'Yatsı']];
   function vakitlerEkrani() {
-    var n = simdi(), yerel = !kutsalMi(), k0 = S.konumVakit;
+    var n = simdi(), yerel = !kutsalMi() || !!S.sonra, k0 = S.konumVakit;
     var s = yerel ? (k0 ? { ad: 'Bulunduğunuz yer', enlem: k0.enlem, boylam: k0.boylam } : null) : SEHIRLER[vakitSehri()];
     if (yerel && !s) {
       return '<header class="bas"><h1>Namaz Vakitleri</h1><div class="bas-alt">' + esc(tarihYaz(n.tarih)) + '</div></header><div class="icerik">' +
@@ -1886,6 +1943,16 @@ details.tum[open] summary::after{content:'▴'}
     var sek = t.getAttribute('data-sekme');
     if (sek) { S.sekme = sek; S.yarisma = null; S.profilMenu = false; ciz(); window.scrollTo(0, 0); if (sek === 'eglence') yarismaYukle(); return; }
     var ey = t.getAttribute('data-eylem'), sc = S.sayac, mod = sc.mod === 'say' ? 'say' : 'tavaf';
+    if (ey === 'tesbih-say' || ey === 'tesbih-hedef' || ey === 'tesbih-sifir') {
+      var tb = S.tesbih || { n: 0, hedef: 33 };
+      if (ey === 'tesbih-say') { tb.n++; titret(); } else if (ey === 'tesbih-hedef') tb.hedef = Number(t.getAttribute('data-h')) || 0; else tb.n = 0;
+      S.tesbih = tb; yaz('kafile-tesbih', tb); ciz(); return;
+    }
+    if (ey === 'sonra-paylas') {
+      var msj = 'İsmail Coşar Turizm ile yolculuk ettim. Turları için: https://ismailcosarturizm.com.tr/';
+      if (navigator.share) navigator.share({ text: msj }).catch(function () {}); else window.open('https://wa.me/?text=' + encodeURIComponent(msj), '_blank', 'noopener');
+      return;
+    }
     if (ey === 'yarisma-basla') { S.sekme = 'eglence'; yrBasla(); ciz(); window.scrollTo(0, 0); if (S.yarisma && S.yarisma.adSor && $('yrAd')) $('yrAd').focus(); return; }
     if (ey === 'yarisma-cik') { S.yarisma = null; ciz(); window.scrollTo(0, 0); return; }
     if (ey === 'yarisma-ad') { S.yarisma = { adSor: true }; ciz(); window.scrollTo(0, 0); if ($('yrAd')) $('yrAd').focus(); return; }
@@ -2007,8 +2074,9 @@ details.tum[open] summary::after{content:'▴'}
   } catch (e) {}
   function normalAcilis() {
     if (!S.kod) { girisGoster(); return; }
-    var kayit = oku('kafile-veri-' + S.kod, null);
+    var kayit = oku('kafile-veri-' + S.kod, null), sonraK = oku('kafile-sonra-' + S.kod, null);
     if (kayit && kayit.veri) { S.veri = kayit.veri; S.guncelleme = kayit.zaman; uygulamaGoster(); yenile(true); }
+    else if (sonraK && sonraK.ad) { sonraGir(S.kod, sonraK); yenile(true); }
     else { $('kodKutu').value = S.kod; girisGoster(); }
   }
   // Paylaşılan bağlantı: .../kafile/#KOD → kodla otomatik giriş

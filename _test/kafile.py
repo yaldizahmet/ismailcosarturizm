@@ -51,6 +51,13 @@ def baglam(b, rpc='veri', konum=None):
         body = json.dumps(KAFILE) if (c.__rpc == 'veri' and kod == 'TEST-ABCDE') else 'null'
         route.fulfill(status=200, body=body, headers={'content-type': 'application/json', 'access-control-allow-origin': '*'})
     c.route('**/rest/v1/rpc/kafile_getir', rpc_yanit)
+    # Tur sonrası modu (grup pasif): c.__sonra doluysa hatıra bilgisi, boşsa grup silinmiş gibi (null)
+    c.__sonra = None; c.__sonra_istek = []
+    def sonra_yanit(route, req):
+        c.__sonra_istek.append(json.loads(req.post_data or '{}'))
+        if c.__rpc == 'kopuk': return route.abort()
+        route.fulfill(status=200, body=json.dumps(c.__sonra), headers={'content-type': 'application/json', 'access-control-allow-origin': '*'})
+    c.route('**/rest/v1/rpc/misafir_tur_sonrasi', sonra_yanit)
     c.route('https://wa.me/**', lambda route, req: (c.__wa.append(req.url), route.fulfill(status=200, body='ok')))
     c.route(re.compile(r'^https?://(?!localhost)(?!wa\.me)(?!wpkjxwbvewwgdclbsdya)'), lambda route, req: route.abort())
     return c
@@ -711,7 +718,7 @@ with sync_playwright() as p:
     # ── Kafile pasife alınmış ──
     c = baglam(b); errs = []; pg = sayfa(c, errs, URL + '#TEST-ABCDE')
     c.__rpc = 'yok'; pg.reload(wait_until='domcontentloaded'); pg.wait_for_timeout(700)
-    kontrol(pg.is_visible('#giris') and 'artık aktif değil' in pg.inner_text('#girisHata'), 'Pasif kafile: telefonda kayıtlıysa bile çıkış yapıp bilgi veriyor', errs)
+    kontrol(pg.is_visible('#giris') and 'artık aktif değil' in pg.inner_text('#girisHata'), 'Silinmiş grup (tur sonrası bilgisi de yok): telefonda kayıtlıysa bile çıkış yapıp bilgi veriyor', errs)
     c.close()
 
     # ── İnternet yok ama daha önce girilmiş ──
@@ -943,6 +950,57 @@ with sync_playwright() as p:
     m = pg.inner_text('#ekran')
     kontrol(pg.locator('details.dua').count() == 0 and 'Dualar' not in m and 'Güncel kur alınıyor' in m and pg.locator('#dvTutar').count() == 0 and not errs,
             'Dualar/Döviz: dua yokken bölüm gizli; kur alınamazsa bekleme notu, hata yok', errs)
+    c.close()
+
+    # ── Tur sonrası modu: grup pasife alınınca uygulama kapanmıyor ──
+    SONRA = {'ad': 'Test Umre Grubu', 'baslangic': '2026-11-01', 'bitis': '2026-11-14', 'tur_turu': 'umre', 'rehber_ad': 'Rehber Deneme', 'yorum_link': 'https://search.google.com/local/writereview?placeid=TEST', 'aktif': False, 'kisiler': ['Deneme Yolcu']}
+    TURLAR = [{'id': 'tur-test-1', 'kategori': 'umre', 'baslik': 'Mart Umre Programı', 'tarih': '2027-03-15', 'donus_tarihi': '2027-03-28', 'sure': '13 gece 14 gün'}]
+    c = baglam(b); errs = []
+    c.__tur_istek = []
+    c.route('**/rest/v1/turlar**', lambda route, req: (c.__tur_istek.append(req.url), route.fulfill(status=200, body=json.dumps(TURLAR), headers={'content-type': 'application/json', 'access-control-allow-origin': '*'})))
+    c.route('**/rest/v1/dualar**', lambda route, req: route.fulfill(status=200, body=json.dumps(DUALAR), headers={'content-type': 'application/json', 'access-control-allow-origin': '*'}))
+    pg = sayfa(c, errs, URL + '#TEST-ABCDE~0123456789abcdef'); pg.wait_for_timeout(300)
+    kontrol(pg.is_visible('#uygulama') and pg.locator('#sonraHatira').count() == 0, 'Tur sonrası: grup aktifken normal uygulama')
+    c.__rpc = 'yok'; c.__sonra = SONRA
+    pg.reload(wait_until='domcontentloaded'); pg.wait_for_timeout(900)
+    m = pg.text_content('#ekran')  # görünen yazı CSS ile büyük harfe çevriliyor; içerik kontrolü metin üzerinden
+    gorunen = pg.evaluate("[...document.querySelectorAll('.alt-menu button')].filter(b=>!b.hidden).map(b=>b.getAttribute('data-sekme'))")
+    kontrol(pg.is_visible('#uygulama') and 'Umreniz kabul olsun' in m and 'Test Umre Grubu' in m and 'Rehberiniz: Rehber Deneme' in m and 'Deneme · Yolculuk tamamlandı' in m,
+            'Tur sonrası: grup pasif olunca uygulama kapanmıyor; hatıra kartı (ad, tarih, rehber, kişinin adı)', m[:160])
+    kontrol(gorunen == ['bugun', 'vakitler'] and pg.locator('#ekran .zil').count() == 0 and 'Otel' not in m and pg.evaluate("localStorage.getItem('kafile-veri-TEST-ABCDE')") is None,
+            'Tur sonrası: yalnız Ana sayfa ve Vakitler; otel, program, bilet, duyuru yok; grup bilgisi telefondan silindi', gorunen)
+    kontrol(c.__sonra_istek and c.__sonra_istek[-1].get('p_kod') == 'TEST-ABCDE' and c.__sonra_istek[-1].get('p_erisim') == ['0123456789abcdef'],
+            'Tur sonrası: sunucuya yalnız grup kodu ve kişisel bağlantı kodu gidiyor', c.__sonra_istek[-1:])
+    kontrol(c.__tur_istek and 'aktif=eq.true' in c.__tur_istek[0] and 'tarih=gte.' in c.__tur_istek[0] and 'Mart Umre Programı' in m
+            and pg.get_attribute('#sonraTurlar a.tur-satir', 'href') == '../tur/tur-test-1.html' and pg.locator('#sonraTurlar a[href^="https://wa.me/905331980781"]').count() == 1,
+            'Tur sonrası: yaklaşan turlar (yayındaki, başlamamış) sitedeki sayfasına bağlı; WhatsApp ile bilgi al', c.__tur_istek[:1])
+    kontrol(pg.locator('details.dua').count() == 2 and 'Arafat duası' not in m and pg.get_attribute('#ekran a.btn-dolu[href*="writereview"]', 'target') == '_blank',
+            'Tur sonrası: dualar (umre) ve yorum bağlantısı', pg.locator('details.dua').count())
+    for _ in range(3): pg.click('[data-eylem="tesbih-say"]'); pg.wait_for_timeout(60)
+    pg.click('[data-eylem="tesbih-hedef"][data-h="99"]'); pg.wait_for_timeout(100)
+    kontrol(pg.inner_text('#tesbihSayi') == '3' and '/ 99' in pg.inner_text('#tesbihKart'), 'Tur sonrası: tesbih sayıyor, hedef değişiyor', pg.inner_text('#tesbihKart').replace('\n', ' '))
+    pg.reload(wait_until='domcontentloaded'); pg.wait_for_timeout(700)
+    kontrol(pg.inner_text('#tesbihSayi') == '3' and 'Umreniz kabul olsun' in pg.inner_text('#ekran'), 'Tur sonrası: yeniden açılınca tesbih ve tur sonrası ekranı kalıyor')
+    pg.click('.sonra-kisayol [data-sekme="vakitler"]'); pg.wait_for_timeout(300)
+    v = pg.inner_text('#ekran')
+    kontrol('Namaz Vakitleri' in v and pg.locator('[data-eylem="sehir-medine"]').count() == 0 and ('Konumumu kullan' in v or 'Bulunduğunuz yer' in v) and 'Kıble' in v,
+            'Tur sonrası: namaz vakitleri bulunduğu yere göre (Mekke/Medine değil), kıble var', v[:120])
+    kontrol(not tasma(pg) and not errs, 'Tur sonrası: telefonda taşma yok, hata yok', errs)
+    c.__rpc = 'veri'; pg.reload(wait_until='domcontentloaded'); pg.wait_for_timeout(900)
+    gorunen = pg.evaluate("[...document.querySelectorAll('.alt-menu button')].filter(b=>!b.hidden).length")
+    kontrol(pg.locator('#sonraHatira').count() == 0 and gorunen == 5 and pg.evaluate("localStorage.getItem('kafile-sonra-TEST-ABCDE')") is None,
+            'Tur sonrası: grup yeniden aktif edilirse normal uygulamaya dönüyor', gorunen)
+    c.close()
+    # Pasif grubun koduyla yeni giriş → tur sonrası ekranı; kültür turunda dilek ve dualar ona göre
+    c = baglam(b, rpc='yok'); errs = []
+    c.__sonra = dict(SONRA, ad='Kültür Turu Test', tur_turu='kultur', yorum_link=None, kisiler=[])
+    c.route('**/rest/v1/dualar**', lambda route, req: route.fulfill(status=200, body=json.dumps(DUALAR), headers={'content-type': 'application/json', 'access-control-allow-origin': '*'}))
+    pg = sayfa(c, errs); pg.fill('#kodKutu', 'eski-kod'); pg.click('#girisBtn'); pg.wait_for_timeout(900)
+    m = pg.inner_text('#ekran') if pg.is_visible('#uygulama') else ''
+    kontrol('Bizimle yolculuk ettiğiniz için teşekkür ederiz' in m and 'Kültür Turu Test' in m and pg.locator('details.dua').count() == 0 and 'Yorum yaz' not in m and not errs,
+            'Tur sonrası: pasif grubun koduyla giriş yapılabiliyor (kültür: dua yok, yorum linki yoksa kart yok)', m[:120] or pg.inner_text('#girisHata'))
+    pg.click('[data-eylem="cikis"]'); pg.wait_for_timeout(300)
+    kontrol(pg.is_visible('#giris') and pg.evaluate("localStorage.getItem('kafile-sonra-ESKI-KOD')") is None, 'Tur sonrası: "Yeni bir grupla giriş yap" çıkış yapıp kaydı siliyor')
     c.close()
     b.close()
 
