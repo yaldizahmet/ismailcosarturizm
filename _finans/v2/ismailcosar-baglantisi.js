@@ -105,12 +105,12 @@
       sirketFinansta: true, kimlikFinansta: true, otellerFinansta: true,
       kullanici() { return kul; },
       async yukle() {
-        const kafile = await hepsi(() => sb.from('kafileler').select('id,kod,ad,baslangic,bitis,aktif,oteller,tur_turu').order('baslangic', { ascending: false }));
+        const kafile = await hepsi(() => sb.from('kafileler').select('id,kod,ad,baslangic,bitis,aktif,oteller,tur_turu,kapasite').order('baslangic', { ascending: false }));
         // Finansa yalnız aktif gruplar ve daha önce finans kaydı açılmış gruplar gelir (eski/pasif gruplar kalabalık etmesin)
         const v = finans.son || {}; const kayitli = new Set();
         ['katilim', 'paketler', 'maliyetler', 'tahsilatlar', 'odemeler', 'grupAyarlari'].forEach(t => (v[t] || []).forEach(r => { if (r.grupId) kayitli.add(r.grupId); if (t === 'grupAyarlari') kayitli.add(r.id); }));
         const secili = kafile.filter(g => g.aktif !== false || kayitli.has(g.id));
-        const gruplar = secili.map(g => ({ id: g.id, kod: metin(g.kod), ad: metin(g.ad) || metin(g.kod), baslangic: tarih(g.baslangic), bitis: tarih(g.bitis), aktif: g.aktif !== false, turTuru: metin(g.tur_turu) }));
+        const gruplar = secili.map(g => ({ id: g.id, kod: metin(g.kod), ad: metin(g.ad) || metin(g.kod), baslangic: tarih(g.baslangic), bitis: tarih(g.bitis), aktif: g.aktif !== false, turTuru: metin(g.tur_turu), kapasite: parseInt(String(g.kapasite || '').replace(/\D/g, ''), 10) || null }));
         const ids = secili.map(g => g.id);
         const kat = [];
         for (let i = 0; i < ids.length; i += 100) kat.push(...await hepsi(() => sb.from('kafile_katilimcilar').select('id,kafile_id,musteri_id,veli_id').in('kafile_id', ids.slice(i, i + 100)).order('id')));
@@ -234,7 +234,8 @@
     addEventListener('beforeunload', e => { if (finans.bekliyor) { e.preventDefault(); e.returnValue = ''; } });
     if (belge === 4) testSeridi(sb, rol);
     const grupId = new URLSearchParams(location.search).get('grup') || '';   // admin panelindeki grup ekranından gelindiyse o grup açılır
-    await UmreFinans.baslat({ kok: '#umre-finans', adapter: finans, anaSistem, grupId });
+    const ekran = new URLSearchParams(location.search).get('ekran') || '';   // ?ekran=hazir → Hazır Paketler (admin › Gruplar)
+    await UmreFinans.baslat({ kok: '#umre-finans', adapter: finans, anaSistem, grupId, ekran });
     hareketsizlik(sb, finans);
   }
 

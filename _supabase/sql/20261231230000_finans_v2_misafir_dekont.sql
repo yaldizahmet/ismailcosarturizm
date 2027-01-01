@@ -15,7 +15,7 @@ language sql immutable set search_path = '' as $$
   select p_rol = 'yonetici'
       or p_bolum in ('meta', 'kurlar', 'katilim')
       or (p_rol = 'muhasebe'  and p_bolum in ('firmalar', 'hizmetler', 'maliyetler', 'hesaplar', 'tahsilatlar', 'odemeler', 'transferler', 'digerHareket'))
-      or (p_rol = 'operasyon' and p_bolum in ('paketler', 'firmalar', 'hizmetler', 'maliyetler', 'grupAyarlari', 'ekOteller', 'programlar'))
+      or (p_rol = 'operasyon' and p_bolum in ('paketler', 'firmalar', 'hizmetler', 'maliyetler', 'grupAyarlari', 'ekOteller', 'programlar', 'hazirPaketler'))
       or (p_rol = 'satis'     and p_bolum in ('tahsilatlar'))
 $$;
 revoke all on function public.finans_v2_izinli(text, text) from public, anon;
@@ -77,8 +77,8 @@ begin
         'ad', v_pk->>'ad', 'sure', v_pk->'sure', 'gidis', coalesce(v_pk->>'gidis', ''), 'donus', coalesce(v_pk->>'donus', ''),
         'mekke', jsonb_build_object('otel', public.finans_misafir_otel(v_pk->>'mekkeOtelId', v_kafile, v_veri), 'giris', coalesce(v_pk->>'mekkeGiris', ''), 'cikis', coalesce(v_pk->>'mekkeCikis', ''), 'odaNo', coalesce(v_kat->'mekke'->>'no', '')),
         'medine', jsonb_build_object('otel', public.finans_misafir_otel(v_pk->>'medineOtelId', v_kafile, v_veri), 'giris', coalesce(v_pk->>'medineGiris', ''), 'cikis', coalesce(v_pk->>'medineCikis', ''), 'odaNo', coalesce(v_kat->'medine'->>'no', '')),
-        'gidisUcusu', jsonb_build_object('no', coalesce(v_pk->>'ucusGidisNo', ''), 'guzergah', coalesce(v_pk->>'ucusGidisGuzergah', ''), 'tarih', coalesce(v_pk->>'ucusGidisTarih', ''), 'kalkis', coalesce(v_pk->>'ucusGidisKalkis', ''), 'varis', coalesce(v_pk->>'ucusGidisVaris', '')),
-        'donusUcusu', jsonb_build_object('no', coalesce(v_pk->>'ucusDonusNo', ''), 'guzergah', coalesce(v_pk->>'ucusDonusGuzergah', ''), 'tarih', coalesce(v_pk->>'ucusDonusTarih', ''), 'kalkis', coalesce(v_pk->>'ucusDonusKalkis', ''), 'varis', coalesce(v_pk->>'ucusDonusVaris', '')),
+        'gidisUcusu', jsonb_build_object('no', coalesce(v_pk->>'ucusGidisNo', ''), 'guzergah', coalesce(v_pk->>'ucusGidisGuzergah', ''), 'tarih', coalesce(nullif(v_kat->'ucus'->>'GidisTarih', ''), v_pk->>'ucusGidisTarih', ''), 'kalkis', coalesce(nullif(v_kat->'ucus'->>'GidisKalkis', ''), v_pk->>'ucusGidisKalkis', ''), 'varis', coalesce(nullif(v_kat->'ucus'->>'GidisVaris', ''), v_pk->>'ucusGidisVaris', ''), 'inisTarih', coalesce(nullif(v_kat->'ucus'->>'GidisInisTarih', ''), v_pk->>'ucusGidisInisTarih', '')),
+        'donusUcusu', jsonb_build_object('no', coalesce(v_pk->>'ucusDonusNo', ''), 'guzergah', coalesce(v_pk->>'ucusDonusGuzergah', ''), 'tarih', coalesce(nullif(v_kat->'ucus'->>'DonusTarih', ''), v_pk->>'ucusDonusTarih', ''), 'kalkis', coalesce(nullif(v_kat->'ucus'->>'DonusKalkis', ''), v_pk->>'ucusDonusKalkis', ''), 'varis', coalesce(nullif(v_kat->'ucus'->>'DonusVaris', ''), v_pk->>'ucusDonusVaris', ''), 'inisTarih', coalesce(nullif(v_kat->'ucus'->>'DonusInisTarih', ''), v_pk->>'ucusDonusInisTarih', '')),
         'hizmetler', (select coalesce(jsonb_agg(distinct m->>'ad'), '[]'::jsonb) from jsonb_array_elements(coalesce(v_veri->'maliyetler', '[]'::jsonb)) m
                       where m->>'grupId' = v_g and coalesce(m->>'durum', '') <> 'iptal' and coalesce(m->>'yontem', '') <> 'otel'
                         and (jsonb_array_length(coalesce(m->'paketler', '[]'::jsonb)) = 0 or m->'paketler' ? v_pid)

@@ -21,7 +21,7 @@ const YOLCU_TIP = {
   personel: { ad: 'Personel', sinif: 'personel' }, diger: { ad: 'Diğer', sinif: 'ucretli' }
 };
 const SINIF = { ucretli: 'Ücretli yolcu', ucretsiz: 'Ücretsiz yolcu', personel: 'Personel / rehber' };
-const PAKET_TUR = { ekonomik: 'Ekonomik', standart: 'Standart', yurume: 'Yürüme mesafeli', diger: 'Diğer' };
+const PAKET_TUR = { ekonomik: 'Ekonomik', standart: 'Standart', yurume: 'Yürüme mesafeli', yakin: 'Yakın mesafe', diger: 'Diğer' };
 /* Hazır maliyet kalemleri: [anahtar, ad, varsayılan yöntem, şehir] */
 const KALEM = [
   ['mekke_otel', 'Mekke oteli', 'otel', 'mekke'], ['medine_otel', 'Medine oteli', 'otel', 'medine'],
@@ -49,10 +49,16 @@ function ucusYazi(p, yon) {
 
 const aktif = r => r && r.durum !== 'iptal';
 /* Paketin yolcu tipine göre satış bedeli: ücretsiz/personel/rehber 0; çocuk/bebek ayrı girilmemişse yetişkin; hiç girilmemişse null */
-function paketSatisFiyati(p, tip) {
+/* k verilirse yetişkin fiyatı yolcunun oda tipine göre (satis.oda[kapasite]) seçilir; oda fiyatı yoksa yetişkin bedeli */
+const SATIS_ODA = [[2, 'İki kişilik'], [3, 'Üç kişilik'], [4, 'Dört kişilik']];
+function paketSatisFiyati(p, tip, k) {
   if (!p) return null; const sf = p.satis || {}; const sinif = (YOLCU_TIP[tip] || YOLCU_TIP.yetiskin).sinif;
-  if (sinif !== 'ucretli') return girildi(sf.yetiskin) || girildi(sf.cocuk) || girildi(sf.bebek) ? 0 : null;
-  const v = tip === 'cocuk' && girildi(sf.cocuk) ? sf.cocuk : tip === 'bebek' && girildi(sf.bebek) ? sf.bebek : sf.yetiskin;
+  const odaF = sf.oda || {}; const odaVar = Object.values(odaF).some(girildi);
+  if (sinif !== 'ucretli') return girildi(sf.yetiskin) || girildi(sf.cocuk) || girildi(sf.bebek) || odaVar ? 0 : null;
+  let yet = sf.yetiskin;
+  if (k && odaVar) { const kap = odaKap(k.mekke || {}) || odaKap(k.medine || {}); if (kap && girildi(odaF[kap])) yet = odaF[kap]; }
+  if (!girildi(yet) && odaVar) { const l = SATIS_ODA.map(([n]) => odaF[n]).filter(girildi); if (l.length) yet = l[l.length - 1]; }
+  const v = tip === 'cocuk' && girildi(sf.cocuk) ? sf.cocuk : tip === 'bebek' && girildi(sf.bebek) ? sf.bebek : yet;
   return girildi(v) ? num(v) : null;
 }
 const paketGece = (p, s) => p ? gunFarki(p[s + 'Giris'], p[s + 'Cikis']) : 0;
@@ -89,7 +95,8 @@ function kalemHesap(m, ctx, mod) {
       if (gece <= 0) { R.eksik.push(`${p.ad}: ${SEHIR[s]} giriş/çıkış tarihi eksik`); continue; }
       const kap = ODA[r.oda] && ODA[r.oda].kap ? ODA[r.oda].kap : num(r.kap);
       if (!(kap > 0)) { R.eksik.push(`${p.ad}: oda kapasitesi girilmemiş`); continue; }
-      const adet = num(r.adet);
+      // otomatik: oda adedi yolcu sayısından (aynı paket ve aynı oda kapasitesi; yataksız/ilave hariç), boş yatak görünür kalır
+      const adet = r.otomatik ? Math.ceil(alanlar.filter(k => k.paketId === pid && ODA[(k[s] || {}).oda] && !ODA[(k[s] || {}).oda].yok && !ODA[(k[s] || {}).oda].ilave && odaKap(k[s] || {}) === kap).length / kap) : num(r.adet);
       const f = fiyatSec(r.gecelik, r.gercekGecelik, mod);
       if (f === null) { R.eksik.push(`${p.ad}: ${kap} kişilik oda ${mod === 'gercek' ? 'gerçekleşen' : 'tahmini'} gecelik fiyatı girilmemiş`); continue; }
       const g = gruplar[anahtar(pid, kap)] || (gruplar[anahtar(pid, kap)] = { paketId: pid, kap, yatak: 0, tutar: 0, kisiler: [], oda: 0 });
@@ -251,7 +258,11 @@ function grupHesapla(db, grupId) {
   if (!paketler.length) uyarilar.push('Bu grupta paket tanımlanmamış');
   const paketsiz = katilimlar.filter(k => !k.paketId).length; if (paketsiz) uyarilar.push(`${paketsiz} yolcunun paketi seçilmemiş`);
   if (G.satisEksik) uyarilar.push(`${G.satisEksik} ücretli yolcunun satış bedeli girilmemiş`);
-  if (G.eksikKalem) uyarilar.push(`${G.eksikKalem} maliyet kaleminde fiyat eksik; kâr hesaplanmadı (eksik maliyet sıfır sayılmaz)`);
+  if (G.eksikKalem) {
+    const pAd = ids => !(ids || []).length ? 'bütün paketler' : ids.map(id => ((db.paketler || []).find(p => p.id === id) || {}).ad).filter(Boolean).join(', ') || 'paket';
+    kalemler.filter(r => r.durum === 'eksik').forEach(r => uyarilar.push(`${pAd(r.m.paketler)} → ${r.m.ad}: fiyat girilmemiş (Maliyetler sekmesinden girin)`));
+    uyarilar.push(`Fiyatı eksik ${G.eksikKalem} kalem var; kâr hesaplanmadı (eksik maliyet sıfır sayılmaz)`);
+  }
   else if (G.gercekBekleyen) uyarilar.push(`${G.gercekBekleyen} maliyet kaleminin gerçekleşen fiyatı girilmedi; kâr, gerçekleşen fiyatlar girilince hesaplanır`);
   // paket tarih uyumu
   paketler.forEach(p => {

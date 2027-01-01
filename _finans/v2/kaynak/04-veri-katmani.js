@@ -6,8 +6,8 @@
    - Ana yönetim verisi (gruplar, yolcular, oteller): Store.anaSistem (salt okunur; finans modülü bu kayıtları DEĞİŞTİRMEZ)
    Kurallar: üst düzey kayıt silinmez (iptal edilir); her değişiklik denetim izine yazılır.
    ===================================================================== */
-const FIN_TABLOLAR = ['sirketler', 'paketler', 'katilim', 'firmalar', 'hizmetler', 'maliyetler', 'hesaplar', 'tahsilatlar', 'odemeler', 'transferler', 'digerHareket', 'kurlar', 'grupAyarlari', 'ekOteller', 'programlar', 'aktarimlar'];
-const TABLO_AD = { sirketler: 'Şirket', paketler: 'Paket', katilim: 'Yolcu paketi/satış', firmalar: 'Firma', hizmetler: 'Hizmet', maliyetler: 'Maliyet', hesaplar: 'Kasa/banka hesabı', tahsilatlar: 'Tahsilat', odemeler: 'Firma ödemesi', transferler: 'Transfer', digerHareket: 'Diğer gelir/gider', kurlar: 'Kur', grupAyarlari: 'Grup şirket ayarı', ekOteller: 'Finans otel kaydı', programlar: 'Program satırı', aktarimlar: 'Excel aktarımı' };
+const FIN_TABLOLAR = ['sirketler', 'paketler', 'katilim', 'firmalar', 'hizmetler', 'maliyetler', 'hesaplar', 'tahsilatlar', 'odemeler', 'transferler', 'digerHareket', 'kurlar', 'grupAyarlari', 'ekOteller', 'programlar', 'aktarimlar', 'hazirPaketler', 'ayarlar'];
+const TABLO_AD = { sirketler: 'Şirket', paketler: 'Paket', katilim: 'Yolcu paketi/satış', firmalar: 'Firma', hizmetler: 'Hizmet', maliyetler: 'Maliyet', hesaplar: 'Kasa/banka hesabı', tahsilatlar: 'Tahsilat', odemeler: 'Firma ödemesi', transferler: 'Transfer', digerHareket: 'Diğer gelir/gider', kurlar: 'Kur', grupAyarlari: 'Grup şirket ayarı', ekOteller: 'Finans otel kaydı', programlar: 'Program satırı', aktarimlar: 'Excel aktarımı', hazirPaketler: 'Hazır paket', ayarlar: 'Ayarlar' };
 const SIRKETLER_VARSAYILAN = [{ id: 'ICT', ad: 'İsmail Coşar Turizm' }, { id: 'BEGUL', ad: 'Begül Turizm' }];
 
 function bosVeri() {
@@ -67,7 +67,7 @@ function OrnekAnaSistem(anahtar = 'umreFinans_v16_ornekAnaSistem', tohum) {
 }
 
 /* ---- Ana sistemde karşılığı olmayan bilgilerin birleştirilmesi ---- */
-const KIMLIK_ALAN = ['tc', 'pasaport', 'pasaportGecerlilik', 'uyruk'];
+const KIMLIK_ALAN = ['tc', 'pasaport', 'pasaportGecerlilik', 'uyruk', 'adres', 'birlikte'];
 function hostBirlestir(ham, db, ana) {
   const h = JSON.parse(JSON.stringify(ham || {}));
   ['gruplar', 'yolcular', 'oteller'].forEach(t => { if (!Array.isArray(h[t])) h[t] = []; });

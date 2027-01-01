@@ -6,7 +6,7 @@
   const T = M.tablolar;
   const kopya = x => JSON.parse(JSON.stringify(x));
   const IZIN = { muhasebe: ['firmalar', 'hizmetler', 'maliyetler', 'hesaplar', 'tahsilatlar', 'odemeler', 'transferler', 'digerHareket'],
-    operasyon: ['paketler', 'firmalar', 'hizmetler', 'maliyetler', 'grupAyarlari', 'ekOteller', 'programlar'], satis: ['tahsilatlar'] };
+    operasyon: ['paketler', 'firmalar', 'hizmetler', 'maliyetler', 'grupAyarlari', 'ekOteller', 'programlar', 'hazirPaketler'], satis: ['tahsilatlar'] };
   const izinli = (r, k) => r === 'yonetici' || ['meta', 'kurlar', 'katilim'].includes(k) || (IZIN[r] || []).includes(k);
   const bos = v => v === undefined || v === null || (Array.isArray(v) && !v.length) || (typeof v === 'object' && !Array.isArray(v) && !Object.keys(v).length);
   function hata(code, message) { return { data: null, error: { code, message } }; }

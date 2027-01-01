@@ -22,11 +22,11 @@ function misafirPaketBilgisi(db, yolcuId) {
 }
 const UmreFinans = {
   surum: SURUM,
-  async baslat({ kok, adapter, anaSistem, gorunum = 'finans', grupId = '' }) {
+  async baslat({ kok, adapter, anaSistem, gorunum = 'finans', grupId = '', ekran = '' }) {
     if (!adapter || !anaSistem) throw new Error('UmreFinans.baslat: adapter ve anaSistem zorunludur');
     UI.kok = typeof kok === 'string' ? document.querySelector(kok) : kok;
     if (!UI.kok) throw new Error('UmreFinans.baslat: kök öğe bulunamadı');
-    UI.kok.classList.add('uf'); UI.gorunum = gorunum; ST.grupId = grupId; if (gorunum === 'grup') ST.bolum = 'ozet';
+    UI.kok.classList.add('uf'); UI.gorunum = gorunum; ST.grupId = grupId; if (gorunum === 'grup') ST.bolum = 'ozet'; if (ekran === 'hazir') ST.menu = 'hazir';
     await Store.baslat({ adapter, anaSistem });
     Store.hataDinleyici = e => bildir('Kayıt sunucuya yazılamadı: ' + e.message + ' – Sayfayı yenileyip işlemi kontrol edin.', true);
     if (!UI.bagli) { olaylariBagla(); UI.bagli = true; }

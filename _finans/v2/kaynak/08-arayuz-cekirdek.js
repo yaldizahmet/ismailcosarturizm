@@ -140,7 +140,7 @@ function ciz() {
   else if (UI.gorunum === 'grup') govde = grupPaneli(ST.grupId, true);
   else govde = (UI.ekranlar[ST.menu] || UI.ekranlar.genel)();
   const sirketSec = `<select data-ch="sirketId" aria-label="Şirket">${opt('', 'Tüm şirketler', ST.sirketId)}${(DB().sirketler || []).filter(s => Yetki.sirketVar(s.id)).map(s => opt(s.id, s.ad, ST.sirketId)).join('')}</select>`;
-  UI.kok.querySelectorAll(':scope > .ust, :scope > nav, :scope > main').forEach(e => e.remove());
+  UI.kok.querySelectorAll(':scope > .ust, :scope > nav, :scope > main, :scope > p').forEach(e => e.remove());
   const html = (UI.gorunum === 'grup' ? '' : `<div class="ust"><div class="logo">İSMAİL COŞAR TURİZM<small>Finans ve Maliyet · V${SURUM}</small></div>
     <div class="sag">${ornek ? '<span class="ornek">TEST ORTAMI – SENTETİK ÖRNEK VERİ</span>' : ''}${ornek && ACT.denemeGorevleri ? '<button class="btn ik" data-act="denemeGorevleri">Deneme görevleri</button>' : ''}${sirketSec}
     ${ornek ? `<select data-act-ch="rol" aria-label="Test rolü">${Object.entries(ROLLER).map(([k, r]) => opt(k, 'Rol: ' + r.ad, u.rol)).join('')}</select>` : `<span class="not">${esc(u.ad || '')}</span>`}</div></div>
@@ -185,10 +185,13 @@ function anaSistemleEsitle(kaydetme) {
   return n;
 }
 /* Satış bedeli boşsa paketin yolcu tipine göre satış bedeli yazılır (dolu satış bedeli değişmez) */
+/* Paketten gelen satış bedeli (satisKaynak 'paket') oda tipi ya da paket fiyatı değişince yenilenir; elle girilen bedel değişmez */
 function paketSatisUygula(k) {
-  if (!k || girildi(k.satis) || !Yetki.var('satis_giris')) return false;
-  const p = (DB().paketler || []).find(x => x.id === k.paketId); const v = paketSatisFiyati(p, k.tip);
+  if (!k || !Yetki.var('satis_giris')) return false;
+  if (girildi(k.satis) && k.satisKaynak !== 'paket') return false;
+  const p = (DB().paketler || []).find(x => x.id === k.paketId); const v = paketSatisFiyati(p, k.tip, k);
   if (v === null) return false;
+  if (girildi(k.satis) && num(k.satis) === v && k.satisPb === (p.satisPb || 'USD')) return false;
   k.satis = v; k.satisPb = p.satisPb || 'USD'; k.kur = Kur.goruntu(); k.kurTarihi = (Kur.son() || {}).tarih || bugun(); k.satisKaynak = 'paket';
   return true;
 }
