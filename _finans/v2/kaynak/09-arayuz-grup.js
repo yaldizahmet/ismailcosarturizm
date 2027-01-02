@@ -395,7 +395,7 @@ function katilimFormu(k, g) {
   const ms = DB().maliyetler.filter(m => m.grupId === g.id && aktif(m));
   const adm = ((DB().host.yolcular || []).find(y => y.id === k.yolcuId && y.grupId === k.grupId) || {}).odaAdmin || {};
   const oda = (s, o = {}) => `${alan(SEHIR[s] + ' oda tipi' + (adm[s] ? ` (oda yerleşimi: ${(ODA[adm[s]] || {}).ad || adm[s]})` : ''), `<select name="${s}Oda">${secenek(ODA, o.oda, '— seçin —')}</select>`)}${alan(SEHIR[s] + ' özel kapasite', sayiGiris(s + 'Kap', o.kap, 'placeholder="yalnız özel"'))}${alan(SEHIR[s] + ' oda no', giris(s + 'No', o.no))}${alan(SEHIR[s] + ' yemek günü', sayiGiris(s + 'Yemek', (k.yemek || {})[s], 'placeholder="boş: paketten"'))}`;
-  return `<div class="ff">${alan('Paket', `<select name="paketId">${opt('', '— seçin —', k.paketId)}${ps.map(p => opt(p.id, p.ad, k.paketId)).join('')}</select>`)}${alan('Yolcu tipi', `<select name="tip">${secenek(YOLCU_TIP, k.tip)}</select>`)}
+  return `<div class="ff">${alan('Paket', `<select name="paketId">${opt('', '— seçin —', k.paketId)}${ps.map(p => opt(p.id, p.ad, k.paketId)).join('')}</select>`)}${alan('Yolcu tipi' + (() => { const dt = dogumTipi(DB(), k, (DB().host.yolcular || []).find(y => y.id === k.yolcuId && y.grupId === k.grupId)); return dt ? ` (doğum tarihine göre: ${(YOLCU_TIP[dt] || {}).ad || dt})` : ''; })(), `<select name="tip">${secenek(YOLCU_TIP, k.tip)}</select>`)}
     ${alan('Satış bedeli', sayiGiris('satis', k.satis, Yetki.var('satis_giris') ? 'placeholder="girilmemiş"' : 'readonly'))}${alan('Satış para birimi', pbSec(k.satisPb || 'USD'))}${kurAlani(k.satisPb || 'USD', k.kur)}
     ${oda('mekke', k.mekke)}${oda('medine', k.medine)}
     ${alan('Açıklama', `<textarea name="not" rows="2">${esc(k.not || '')}</textarea>`, 'gen')}</div>
@@ -422,7 +422,9 @@ ACT.katilimDuzenle = d => {
       const paketten = satis === null || (k.satisKaynak === 'paket' && girildi(k.satis) && satis === num(k.satis) && v.pb === k.satisPb);
       if (Yetki.var('satis_giris') && !paketten) { k.satis = satis; k.satisPb = v.pb; k.kur = kur; k.kurTarihi = (Kur.son() || {}).tarih || bugun(); delete k.satisKaynak; }
       if (Yetki.var('satis_giris') && satis === null && k.satisKaynak !== 'paket') { k.satis = null; }
-      Object.assign(k, { paketId: v.paketId, tip: v.tip, not: v.not });
+      // doğum tarihinden gelen tip değiştirilmeden kaydedilirse oradan gelmeye devam eder; farklı seçilirse elle sayılır
+      const dtip = dogumTipi(DB(), { ...k, paketId: v.paketId }, (DB().host.yolcular || []).find(y => y.id === k.yolcuId && y.grupId === k.grupId));
+      Object.assign(k, { paketId: v.paketId, tip: v.tip, not: v.not }); if (dtip && v.tip === dtip) { if (dtip !== 'yetiskin') k.tipKaynak = 'dogum'; } else if (dtip) k.tipKaynak = 'elle'; else delete k.tipKaynak;
       // ana yönetimdeki oda tipiyle aynı bırakılırsa oradan gelmeye devam eder (oda yerleşimi değişince finans da güncellenir)
       const adm = ((DB().host.yolcular || []).find(y => y.id === k.yolcuId && y.grupId === k.grupId) || {}).odaAdmin || {};
       ['mekke', 'medine'].forEach(s => { k[s] = { oda: v[s + 'Oda'], kap: v[s + 'Oda'] === 'ozel' ? sayiOku(v[s + 'Kap']) : null, no: adDuzelt(v[s + 'No']) }; if (adm[s] && adm[s] === v[s + 'Oda']) k[s].odaKaynak = 'admin'; (k.yemek = k.yemek || {})[s] = sayiOku(v[s + 'Yemek']); });
@@ -462,7 +464,7 @@ ACT.topluAc = () => {
       if ((v.paketId || v.mekkeOda || v.medineOda || v.hizmet) && !Yetki.var('maliyet_giris') && !Yetki.var('satis_giris')) throw new Error('Yetkiniz yok');
       const kur = Kur.goruntu(v.pb, v.kur); if (satis !== null && v.pb !== 'USD' && !(kurDeger(kur, v.pb) > 0)) { pMesaj(el, ['Kur girilmemiş']); return false; }
       ids.forEach(id => { const k = katilimBul(id);
-        if (v.paketId) k.paketId = v.paketId; if (v.tip) k.tip = v.tip;
+        if (v.paketId) k.paketId = v.paketId; if (v.tip) { k.tip = v.tip; k.tipKaynak = 'elle'; }
         ['mekke', 'medine'].forEach(s => { if (v[s + 'Oda']) { const x = { ...(k[s] || {}), oda: v[s + 'Oda'], kap: null }; delete x.odaKaynak; k[s] = x; } });
         if (satis !== null) { k.satis = satis; k.satisPb = v.pb; k.kur = kur; k.kurTarihi = (Kur.son() || {}).tarih || bugun(); k.satisKaynak = 'elle'; }
         else paketSatisUygula(k);

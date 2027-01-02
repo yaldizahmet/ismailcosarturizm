@@ -371,7 +371,7 @@ async function yolcuSatirlariniUygula(W, secilen, ops = {}) {
       for (const s of secilen) {
         const k = DB().katilim.find(x => x.yolcuId === s.yolcuId && x.grupId === g.id); if (!k) throw new Error('Finans kaydı bulunamadı: ' + s.etiket);
         const F = s.F;
-        if (F.paketId) k.paketId = F.paketId; if (F.tip) k.tip = F.tip;
+        if (F.paketId) k.paketId = F.paketId; if (F.tip) { k.tip = F.tip; k.tipKaynak = 'elle'; }
         ['mekke', 'medine'].forEach(sh => { if (F[sh]) { k[sh] = { ...(k[sh] || {}), ...F[sh] }; if (F[sh].oda) delete k[sh].odaKaynak; } });  // Excel'de yazılan oda tipi ana yönetimdekinin önüne geçer
         if (F.yemek) k.yemek = { ...(k.yemek || {}), ...F.yemek };
         if (F.satis !== undefined && Yetki.var('satis_giris') && !(girildi(k.satis) && yakin(num(k.satis), F.satis) && (k.satisPb || 'USD') === F.satisPb)) { k.satis = F.satis; k.satisPb = F.satisPb; k.kur = Kur.goruntu(); k.kurTarihi = (Kur.son() || {}).tarih || ''; k.satisKaynak = 'elle'; }

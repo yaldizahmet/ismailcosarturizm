@@ -17,7 +17,7 @@ oda = lambda t: {'Mekke': {'no': '101', 'tip': t}, 'Medine': {'no': '201', 'tip'
 PAKET = {'id': 'paket-s', 'grupId': 'k-subat', 'sirketId': '', 'durum': 'aktif', 'ad': '14 gün', 'tur': 'standart', 'gidis': '2027-02-05', 'donus': '2027-02-18',
          'satis': {'yetiskin': 2000, 'oda': {'2': 2200}}, 'satisPb': 'USD', 'hizmetler': []}
 HAZIR = {'id': 'hp-1', 'ad': 'Hazır 10+3', 'tur': 'standart', 'sure': 14, 'mekkeGece': 10, 'medineGece': 3, 'ilkSehir': 'mekke', 'mekkeOtel': 'Başka Mekke Oteli', 'medineOtel': 'Başka Medine Oteli',
-         'satis': {'yetiskin': 1900}, 'satisPb': 'USD', 'oteller': {}, 'hizmetler': [], 'durum': 'aktif'}
+         'satis': {'yetiskin': 1900, 'cocuk': 1500, 'bebek': 300}, 'satisPb': 'USD', 'oteller': {}, 'hizmetler': [], 'durum': 'aktif'}
 BAS = {'rol': 'yonetici', 'sira': 100, 'tablolar': {
     'kafileler': [{'id': 'k-ocak', 'kod': 'OCAK27', 'ad': 'Ocak Test', 'baslangic': '2027-01-10', 'bitis': '2027-01-24', 'aktif': True, 'tur_turu': 'umre', 'inis_sehri': 'Medine', 'donus_sehri': 'Cidde', 'oteller': OT()},
                   {'id': 'k-subat', 'kod': 'SUBAT27', 'ad': 'Şubat Test', 'baslangic': '2027-02-05', 'bitis': '2027-02-18', 'aktif': True, 'tur_turu': 'umre', 'inis_sehri': 'Cidde', 'donus_sehri': 'Medine', 'oteller': OT()}],
@@ -25,12 +25,16 @@ BAS = {'rol': 'yonetici', 'sira': 100, 'tablolar': {
                             {'id': 2, 'kafile_id': 'k-ocak', 'musteri_id': 'm2', 'odalar': oda('3 kişilik'), 'veli_id': None},
                             {'id': 3, 'kafile_id': 'k-ocak', 'musteri_id': 'm3', 'odalar': {}, 'veli_id': None},
                             {'id': 4, 'kafile_id': 'k-subat', 'musteri_id': 'm4', 'odalar': oda('2 kişilik'), 'veli_id': None},
-                            {'id': 5, 'kafile_id': 'k-subat', 'musteri_id': 'm5', 'odalar': oda('3 kişilik'), 'veli_id': None}],
-    'musteriler': [{'id': f'm{i}', 'ad': f'Deneme Kişi{i}', 'telefon': f'0555 000 00 0{i}', 'dogum_tarihi': None, 'ileti_izni': False} for i in range(1, 6)],
+                            {'id': 5, 'kafile_id': 'k-subat', 'musteri_id': 'm5', 'odalar': oda('3 kişilik'), 'veli_id': None},
+                            {'id': 6, 'kafile_id': 'k-ocak', 'musteri_id': 'm6', 'odalar': {}, 'veli_id': 1},
+                            {'id': 7, 'kafile_id': 'k-ocak', 'musteri_id': 'm7', 'odalar': {}, 'veli_id': 1}],
+    # doğum: m1 yetişkin, m3 çocuk (6 yaş), m6 bebek (1 yaş), m7 çocuk ama finansta elle yetişkin seçilmiş
+    'musteriler': [{'id': f'm{i}', 'ad': f'Deneme Kişi{i}', 'telefon': f'0555 000 00 0{i}', 'dogum_tarihi': {1: '1970-03-03', 3: '2020-05-01', 6: '2025-06-01', 7: '2019-02-02'}.get(i), 'ileti_izni': False} for i in range(1, 8)],
     'finans_belge': [{'id': 3, 'veri': {'sirketler': SIRKET, 'paketler': [PAKET], 'hazirPaketler': [HAZIR],
                                         # m2: finansta elle seçilmiş oda (ana yönetimden farklı) → korunmalı
                                         'katilim': [{'id': 'kat-2', 'yolcuId': '2', 'grupId': 'k-ocak', 'paketId': '', 'tip': 'yetiskin', 'mekke': {'oda': 'dort'}, 'medine': {'oda': 'dort'}, 'durum': 'aktif'},
                                                     # m5: finansta elle girilmiş, ana yönetimdekiyle aynı (3'lü) → bağlanmalı
+                                                    {'id': 'kat-7', 'yolcuId': '7', 'grupId': 'k-ocak', 'paketId': '', 'tip': 'yetiskin', 'tipKaynak': 'elle', 'durum': 'aktif'},
                                                     {'id': 'kat-5', 'yolcuId': '5', 'grupId': 'k-subat', 'paketId': '', 'tip': 'yetiskin', 'mekke': {'oda': 'uc', 'no': '7'}, 'medine': {'oda': 'uc'}, 'durum': 'aktif'}]}, 'surum': 1},
                      {'id': 4, 'veri': {'sirketler': SIRKET}, 'surum': 1}],
     'finans_islem_gecmisi': []}}
@@ -89,10 +93,13 @@ async def main():
             T('Hazır paket Medine’den başladı (hazır pakette Mekke yazsa da)', p1 and p1.get('ilkSehir') == 'medine' and p1.get('medineGiris') == '2027-01-10' and p1.get('mekkeGiris') == '2027-01-13', p1)
             # ---------- 2) Tek paket önerisi ----------
             await c('[data-act="bolum"][data-b="ozet"]')
-            T('Tek paketli grupta paket atama önerisi (3 yolcu)', '3 yolcunun paketi seçilmemiş' in await metin() and await pg.locator('[data-act="paketOneriUygula"]').count() == 1)
+            T('Tek paketli grupta paket atama önerisi (5 yolcu)', '5 yolcunun paketi seçilmemiş' in await metin() and await pg.locator('[data-act="paketOneriUygula"]').count() == 1)
             await c('[data-act="paketOneriUygula"]', 600)
             r = [await kat(x) for x in '123']
-            T('Onaylanınca 3 yolcuya paket atandı', all(x and x['p'] == p1['id'] for x in r), r)
+            T('Onaylanınca 5 yolcuya paket atandı', all(x and x['p'] == p1['id'] for x in r) and (await kat('6'))['p'] == p1['id'], r)
+            r2 = await db("return ['1','3','6','7'].map(y=>{const k=d.katilim.find(k=>k.yolcuId===y); return [k.tip,k.tipKaynak||'',k.satis]})")
+            T('Doğum tarihinden tip ve satış: yetişkin 1.900, çocuk 1.500, bebek 300', r2[:3] == [['yetiskin', '', 1900], ['cocuk', 'dogum', 1500], ['bebek', 'dogum', 300]], r2)
+            T('Finansta elle yetişkin seçilen çocuk yetişkin kaldı (1.900)', r2[3] == ['yetiskin', 'elle', 1900], r2[3])
             T('Satış paketten: 2 kişilik oda → yetişkin 1.900 (pakette oda fiyatı yok)', r[0]['s'] == 1900 and r[0]['sk'] == 'paket', r[0])
             T('Öneri kayboldu', await pg.locator('[data-act="paketOneriUygula"]').count() == 0)
             # Şubat: tek paket + oda tipine göre satış; şirket önerisi hâlâ var
@@ -108,6 +115,15 @@ async def main():
             T('Yolcu kartında “oda yerleşimi: İki kişilik” ipucu', 'oda yerleşimi: İki kişilik' in await pg.inner_text(M))
             await c(f'{M} [data-kaydet]', 600); await kapat()
             T('Değiştirmeden kaydedince oda ana yönetimden gelmeye devam ediyor', (await kat('4'))['mk'] == 'admin')
+            await grupSec('k-ocak'); await c('[data-act="bolum"][data-b="yolcu"]')
+            kid3 = await db("return d.katilim.find(k=>k.yolcuId==='3').id")
+            await c(f'[data-act="kartAc"][data-id="{kid3}"]'); await c(f'{M} [data-act="katilimDuzenle"]')
+            T('Yolcu kartında “doğum tarihine göre: Çocuk” ipucu', 'doğum tarihine göre: Çocuk' in await pg.inner_text(M))
+            await c(f'{M} [data-kaydet]', 600); await kapat()
+            T('Değiştirmeden kaydedince tip doğum tarihinden gelmeye devam ediyor', await db("return d.katilim.find(k=>k.yolcuId==='3').tipKaynak") == 'dogum')
+            await c(f'[data-act="kartAc"][data-id="{kid3}"]'); await c(f'{M} [data-act="katilimDuzenle"]'); await pg.select_option(f'{M} [name="tip"]', 'ucretsiz'); await c(f'{M} [data-kaydet]', 600); await kapat()
+            await pg.evaluate("UmreFinans.Store.anaSistemYenile()"); await pg.wait_for_timeout(500)
+            T('Elle “ücretsiz” seçilen tip yeniden yüklemede korunuyor', await db("const k=d.katilim.find(k=>k.yolcuId==='3'); return k.tip+'|'+(k.tipKaynak||'')") == 'ucretsiz|elle')
             # ---------- 1c) Oda yerleşimi değişince finans güncellenir; satış paketten yeniden ----------
             await pg.evaluate("(()=>{const r=window.__mock.tablolar.kafile_katilimcilar.find(x=>x.id===4); r.odalar={Mekke:{no:'9',tip:'3 kişilik'},Medine:{no:'9',tip:'3 kişilik'}};})()")
             await pg.evaluate("UmreFinans.Store.anaSistemYenile()"); await pg.wait_for_timeout(600)

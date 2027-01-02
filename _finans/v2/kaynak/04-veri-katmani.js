@@ -89,11 +89,24 @@ function hostBirlestir(ham, db, ana) {
    alınmışsa (odaKaynak: 'admin') ana yönetimdeki güncel tip yazılır. Finansta elle seçilen oda tipi (yolcu kartı, toplu atama,
    yolcu Excel'i) korunur. Paketten gelen satış bedeli oda değişince yeniden hesaplanır; elle yazılan bedel değişmez.
    Kaydetmez: değişiklik bir sonraki kayıtla sunucuya yazılır; açılışta her seferinde yeniden uygulanır. Döndürür: değişen kayıt sayısı. */
+/* Yolcu tipi doğum tarihinden (Ayarlar'daki bebek/çocuk yaş sınırları, paketin gidiş tarihine göre; paket yoksa grup başlangıcı):
+   tip boşsa, daha önce doğum tarihinden verilmişse (tipKaynak: 'dogum') ya da hiç elle seçilmemiş varsayılan "yetişkin"se uygulanır.
+   Finansta elle seçilen tip (rehber, ücretsiz, elle çocuk…) korunur. */
+function dogumTipi(db, k, y) {
+  if (!y || !y.dogum || typeof tipDogumdan !== 'function') return null;
+  const p = (db.paketler || []).find(x => x.id === k.paketId && aktif(x)); const g = (db.host.gruplar || []).find(x => x.id === k.grupId) || {};
+  return tipDogumdan(y.dogum, (p && (p.gidis || p.ucusGidisTarih)) || g.baslangic || bugun());
+}
 function adminOdaEsitle(db) {
-  const ym = new Map((db.host.yolcular || []).map(y => [y.id + '|' + y.grupId, y.odaAdmin || {}]));
+  const yy = new Map((db.host.yolcular || []).map(y => [y.id + '|' + y.grupId, y]));
   let n = 0;
   (db.katilim || []).forEach(k => {
-    if (!aktif(k)) return; const ad = ym.get(k.yolcuId + '|' + k.grupId); if (!ad) return; let d = false;
+    if (!aktif(k)) return; const y = yy.get(k.yolcuId + '|' + k.grupId); if (!y) return; const ad = y.odaAdmin || {}; let d = false;
+    const dt = dogumTipi(db, k, y);
+    if (dt && (!k.tip || k.tipKaynak === 'dogum' || (k.tip === 'yetiskin' && !k.tipKaynak))) {
+      if (k.tip !== dt) { k.tip = dt; d = true; }
+      if (dt !== 'yetiskin' && k.tipKaynak !== 'dogum') { k.tipKaynak = 'dogum'; d = true; }
+    }
     ['mekke', 'medine'].forEach(sh => {
       const a = ad[sh]; const x = k[sh] || {};
       if (!a || (x.oda === a && x.odaKaynak === 'admin')) return;
