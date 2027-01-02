@@ -186,6 +186,28 @@ hata "test yenileme geçersiz istek" "Geçersiz" qu $YON "select public.finans_v
 basari "test belgesinde de normal kayıt" qu $SAT "select public.finans_v2_kaydet('{$SIR,\"tahsilatlar\":[{\"id\":\"tt\",\"durum\":\"aktif\"}]}'::jsonb, (select surum from public.finans_belge where id=4), '[]'::jsonb, 4::smallint)"
 esit "belge 1 sonunda da korunuyor (3 organizasyon)" "$(q "select jsonb_array_length(veri->'orgs') from public.finans_belge where id=1")" "3"
 
+# Silme engeli: finansta parası olan kişi/grup ana yönetimden silinemez
+M5="$S/20270102010000_finans_silme_engeli.sql"
+o=$(psql -X -q -v ON_ERROR_STOP=1 -d $DB -f "$M5" 2>&1) && ok "silme engeli geçişi uygulandı" || no "silme engeli geçişi" "$o"
+o=$(psql -X -q -v ON_ERROR_STOP=1 -d $DB -f "$M5" 2>&1) && ok "silme engeli geçişi ikinci kez" || no "silme engeli ikinci kez" "$o"
+GA=5117e000-0000-4000-8000-000000000001; GB=5117e000-0000-4000-8000-000000000002; GC=5117e000-0000-4000-8000-000000000003
+q "create table public._yedek_silme as select veri from public.finans_belge where id=3" >/dev/null
+q "insert into public.kafileler(id,kod,ad) values ('$GA','SIL-A','A'),('$GB','SIL-B','B'),('$GC','SIL-C','C');
+   insert into public.kafile_katilimcilar(id,kafile_id) values (9001,'$GA'),(9002,'$GA'),(9003,'$GB'),(9004,'$GC');" >/dev/null || no "silme engeli test verisi" "eklenemedi"
+q "update public.finans_belge set veri = veri || jsonb_build_object(
+  'katilim', coalesce(veri->'katilim','[]') || '[{\"id\":\"kt1\",\"yolcuId\":\"9001\",\"grupId\":\"$GA\",\"durum\":\"aktif\"},{\"id\":\"kt2\",\"yolcuId\":\"9002\",\"grupId\":\"$GA\",\"durum\":\"aktif\"},{\"id\":\"kt3\",\"yolcuId\":\"9003\",\"grupId\":\"$GB\",\"durum\":\"aktif\"}]'::jsonb,
+  'tahsilatlar', coalesce(veri->'tahsilatlar','[]') || '[{\"id\":\"th1\",\"katilimId\":\"kt1\",\"tutar\":100,\"durum\":\"aktif\"},{\"id\":\"th3\",\"katilimId\":\"kt3\",\"tutar\":50,\"durum\":\"iptal\"}]'::jsonb,
+  'maliyetler', coalesce(veri->'maliyetler','[]') || '[{\"id\":\"mC\",\"grupId\":\"$GC\",\"durum\":\"aktif\"}]'::jsonb,
+  'odemeler', coalesce(veri->'odemeler','[]') || '[{\"id\":\"odC\",\"dagitim\":[{\"maliyetId\":\"mC\",\"tutar\":10}],\"durum\":\"aktif\"}]'::jsonb) where id=3" >/dev/null
+hata "tahsilatı olan kişi gruptan silinemez" "finansta 1 tahsilatı var" q "delete from public.kafile_katilimcilar where id=9001"
+basari "tahsilatı olmayan kişi gruptan silinir" q "delete from public.kafile_katilimcilar where id=9002"
+basari "tahsilatı iptal edilmiş kişi silinir" q "delete from public.kafile_katilimcilar where id=9003"
+hata "tahsilatlı yolcusu olan grup silinemez" "grubun finansta 1 tahsilat/ödeme" q "delete from public.kafileler where id='$GA'"
+hata "firma ödemesi olan grup silinemez" "grubun finansta 1 tahsilat/ödeme" q "delete from public.kafileler where id='$GC'"
+esit "engellenen silmede kişi yerinde" "$(q "select count(*) from public.kafile_katilimcilar where id in (9001,9004)")" "2"
+basari "parası olmayan grup silinir" q "delete from public.kafileler where id='$GB'"
+q "delete from public.kafile_katilimcilar where id in (9001,9004); " >/dev/null 2>&1
+q "update public.finans_belge set veri=(select veri from public._yedek_silme) where id=3; drop table public._yedek_silme" >/dev/null
 # Geri dönüş (dondurma): yazma kapanır, veri kalır
 O3=$(q "select md5(veri::text) from public.finans_belge where id=3")
 o=$(psql -X -q -v ON_ERROR_STOP=1 -d $DB -f "$K/_finans/v2/GERI-DONUS.sql" 2>&1) && ok "geri dönüş betiği çalıştı" || no "geri dönüş betiği" "$o"
