@@ -104,7 +104,7 @@ function hazirSayfalari(secim) {
   const satir = (kol, o) => kol.map(([k]) => o[k] ?? '');
   secim.forEach(s => {
     // Medine'den başlayan pakette önce Medine, sonra Mekke konaklaması (dönüş ikinci şehirden)
-    const h = s.h; const g0 = s.gidis; const medIlk = h.ilkSehir === 'medine' && num(h.mekkeGece) && num(h.medineGece);
+    const h = s.h; const g0 = s.gidis; const medIlk = (s.ilkSehir || h.ilkSehir) === 'medine' && num(h.mekkeGece) && num(h.medineGece);
     const T_ = medIlk ? (() => { const a = tarihEkle(g0, h.medineGece), b = tarihEkle(a, h.mekkeGece); return { mg: a, mc: b, dg: g0, dc: a, son: b }; })()
       : (() => { const a = tarihEkle(g0, h.mekkeGece), b = tarihEkle(a, h.medineGece); return { mg: g0, mc: a, dg: a, dc: b, son: b }; })();
     const u = s.ucus || {};
@@ -131,7 +131,7 @@ const hazirPaketSonra = (g, secim) => db => secim.forEach(s => { const o = (s.h.
   if (Object.keys(o).length && !((p.satis || {}).oda)) p.satis = { ...(p.satis || {}), oda: { ...o } };
   ['mekke', 'medine'].forEach(sh => { if (!girildi(p[sh + 'Mesafe']) && girildi(s.h[sh + 'Mesafe'])) p[sh + 'Mesafe'] = s.h[sh + 'Mesafe']; });
   // paket formundaki tarih önerisi için gece sayıları ve başlangıç şehri
-  if (!girildi(p.mekkeGece)) p.mekkeGece = num(s.h.mekkeGece); if (!girildi(p.medineGece)) p.medineGece = num(s.h.medineGece); if (!p.ilkSehir) p.ilkSehir = s.h.ilkSehir || 'mekke'; });
+  if (!girildi(p.mekkeGece)) p.mekkeGece = num(s.h.mekkeGece); if (!girildi(p.medineGece)) p.medineGece = num(s.h.medineGece); if (!p.ilkSehir) p.ilkSehir = s.ilkSehir || s.h.ilkSehir || 'mekke'; });
 
 /* ---------- Grupta: hazır paketten ekle ---------- */
 ACT.hazirdanEkle = () => {
@@ -141,15 +141,15 @@ ACT.hazirdanEkle = () => {
   const mevcut = DB().paketler.filter(p => p.grupId === g.id && aktif(p)).map(p => sade(p.ad));
   const otelListe = s => `<datalist id="hdOtel_${s}">${[...new Set((DB().host.oteller || []).filter(o => !o.sehir || sade(o.sehir).includes(sade(SEHIR[s]))).map(o => o.ad))].map(a => `<option value="${esc(a)}">`).join('')}</datalist>`;
   const p = pencere('Hazır paketten ekle – ' + grupAd(g), `<div data-gx><div class="not" style="margin-bottom:8px">Kullanacağınız paketleri işaretleyin. Tarihler gidiş tarihinden ve paketin gece sayılarından hesaplanır; oteller bu organizasyona göre değiştirilebilir. Maliyetler gruba kopyalanır, sonra gruptan düzeltebilirsiniz.</div>
-    <div class="ff">${alan('Gidiş tarihi', `<input name="gidis" type="date" value="${esc(g.baslangic || '')}">`)}</div>${otelListe('mekke')}${otelListe('medine')}
+    <div class="ff">${alan('Gidiş tarihi', `<input name="gidis" type="date" value="${esc(g.baslangic || '')}">`)}${grupIlkSehir(g) ? alan('Program hangi şehirden başlıyor', `<select name="ilkSehir">${opt('', 'Hazır paketteki gibi', '')}${opt('mekke', 'Önce Mekke (iniş Cidde/Mekke)', grupIlkSehir(g))}${opt('medine', 'Önce Medine (iniş Medine)', grupIlkSehir(g))}</select>`) : ''}</div>${otelListe('mekke')}${otelListe('medine')}
     <div class="tw"><table><thead><tr><th></th><th>Hazır paket</th><th>Gece</th><th>Mekke oteli</th><th>Medine oteli</th></tr></thead><tbody>
     ${hs.map(h => { const var_ = mevcut.includes(sade(h.ad)); return `<tr><td><input type="checkbox" name="hs_${esc(h.id)}" ${var_ ? 'disabled' : ''}></td><td>${esc(h.ad)}${var_ ? ' <span class="etk">grupta var</span>' : ''}</td><td class="n">${num(h.mekkeGece)} + ${num(h.medineGece)}</td>
-      <td><input name="mo_${esc(h.id)}" value="${esc(h.mekkeOtel || '')}" list="hdOtel_mekke" ${num(h.mekkeGece) ? '' : 'disabled'}></td><td><input name="do_${esc(h.id)}" value="${esc(h.medineOtel || '')}" list="hdOtel_medine" ${num(h.medineGece) ? '' : 'disabled'}></td></tr>`; }).join('')}
+      <td><input name="mo_${esc(h.id)}" value="${esc((grupOteli(g, 'mekke') || {}).ad || h.mekkeOtel || '')}" list="hdOtel_mekke" ${num(h.mekkeGece) ? '' : 'disabled'}></td><td><input name="do_${esc(h.id)}" value="${esc((grupOteli(g, 'medine') || {}).ad || h.medineOtel || '')}" list="hdOtel_medine" ${num(h.medineGece) ? '' : 'disabled'}></td></tr>`; }).join('')}
     </tbody></table></div><div class="arac"><button class="btn" data-hdonizle>Önizle</button></div></div>`, { butonlar: '<button class="btn ik" data-act="hazirAc">Hazır paketleri düzenle</button>' });
   $('[data-hdonizle]', p).onclick = () => {
     const v = oku(p); const H = [];
     const gidis = v.gidis; if (!gidis) H.push('Gidiş tarihini girin');
-    const secim = hs.filter(h => v['hs_' + h.id]).map(h => ({ h, ad: h.ad, gidis, mekkeOtel: adDuzelt(v['mo_' + h.id]), medineOtel: adDuzelt(v['do_' + h.id]) }));
+    const secim = hs.filter(h => v['hs_' + h.id]).map(h => ({ h, ad: h.ad, gidis, ilkSehir: v.ilkSehir || h.ilkSehir || 'mekke', mekkeOtel: adDuzelt(v['mo_' + h.id]), medineOtel: adDuzelt(v['do_' + h.id]) }));
     if (!secim.length) H.push('En az bir paket işaretleyin');
     secim.forEach(s => ['mekke', 'medine'].forEach(sh => { if (num(s.h[sh + 'Gece']) && !s[sh + 'Otel']) H.push(`${s.ad}: ${SEHIR[sh]} otelini yazın`); }));
     if (H.length) { pMesaj(p, H); return; }

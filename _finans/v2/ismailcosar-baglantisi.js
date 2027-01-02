@@ -97,6 +97,18 @@
     };
   }
 
+  /* Ana yönetimdeki oda yerleşimi (kafile_katilimcilar.odalar: { Mekke: { no, tip: '2 kişilik' }, Medine: {...} })
+     → finansın oda tipi: { mekke: 'iki', medine: 'iki' }. Tanınmayan/boş tip alınmaz. */
+  const ODA_SAYI = { 1: 'tek', 2: 'iki', 3: 'uc', 4: 'dort', 5: 'bes', 6: 'alti' };
+  function adminOda(o) {
+    const r = {}; if (!o || typeof o !== 'object') return r;
+    Object.entries(o).forEach(([a, v]) => {
+      const an = metin(a).toLocaleLowerCase('tr'); const sh = an.includes('medine') ? 'medine' : (an.includes('mekke') ? 'mekke' : null);
+      const tip = metin(v && typeof v === 'object' ? v.tip : '').toLocaleLowerCase('tr'); if (!sh || !tip || r[sh]) return;
+      const s = (tip.match(/\d+/) || [])[0]; const k = /tek/.test(tip) ? 'tek' : (s ? ODA_SAYI[Math.min(6, +s)] : null); if (k) r[sh] = k;
+    });
+    return r;
+  }
   /* ---------- Ana yönetim: gruplar, katılımcılar, oteller (okuma) + yeni katılımcı ekleme ---------- */
   function IsmailCosarAnaSistem(sb, oturum, rol, finans, ops = {}) {
     const kul = { id: oturum.user.id, ad: oturum.user.email || 'Kullanıcı', rol, sirketler: ['*'] };
@@ -105,15 +117,15 @@
       sirketFinansta: true, kimlikFinansta: true, otellerFinansta: true,
       kullanici() { return kul; },
       async yukle() {
-        const kafile = await hepsi(() => sb.from('kafileler').select('id,kod,ad,baslangic,bitis,aktif,oteller,tur_turu').order('baslangic', { ascending: false }));
+        const kafile = await hepsi(() => sb.from('kafileler').select('id,kod,ad,baslangic,bitis,aktif,oteller,tur_turu,inis_sehri,donus_sehri').order('baslangic', { ascending: false }));
         // Finansa yalnız aktif gruplar ve daha önce finans kaydı açılmış gruplar gelir (eski/pasif gruplar kalabalık etmesin)
         const v = finans.son || {}; const kayitli = new Set();
         ['katilim', 'paketler', 'maliyetler', 'tahsilatlar', 'odemeler', 'grupAyarlari'].forEach(t => (v[t] || []).forEach(r => { if (r.grupId) kayitli.add(r.grupId); if (t === 'grupAyarlari') kayitli.add(r.id); }));
         const secili = kafile.filter(g => g.aktif !== false || kayitli.has(g.id));
-        const gruplar = secili.map(g => ({ id: g.id, kod: metin(g.kod), ad: metin(g.ad) || metin(g.kod), baslangic: tarih(g.baslangic), bitis: tarih(g.bitis), aktif: g.aktif !== false, turTuru: metin(g.tur_turu), kapasite: null /* canlı kafileler tablosunda kapasite sütunu yok */ }));
+        const gruplar = secili.map(g => ({ id: g.id, kod: metin(g.kod), ad: metin(g.ad) || metin(g.kod), baslangic: tarih(g.baslangic), bitis: tarih(g.bitis), aktif: g.aktif !== false, turTuru: metin(g.tur_turu), inisSehri: metin(g.inis_sehri), donusSehri: metin(g.donus_sehri), otelIdleri: (Array.isArray(g.oteller) ? g.oteller : []).filter(h => h && h.ad).map(h => 'otel:' + sade(h.sehir) + ':' + sade(h.ad)), kapasite: null /* canlı kafileler tablosunda kapasite sütunu yok */ }));
         const ids = secili.map(g => g.id);
         const kat = [];
-        for (let i = 0; i < ids.length; i += 100) kat.push(...await hepsi(() => sb.from('kafile_katilimcilar').select('id,kafile_id,musteri_id,veli_id').in('kafile_id', ids.slice(i, i + 100)).order('id')));
+        for (let i = 0; i < ids.length; i += 100) kat.push(...await hepsi(() => sb.from('kafile_katilimcilar').select('id,kafile_id,musteri_id,veli_id,odalar').in('kafile_id', ids.slice(i, i + 100)).order('id')));
         const mIds = [...new Set(kat.map(k => k.musteri_id).filter(Boolean))];
         const mus = {};
         for (let i = 0; i < mIds.length; i += 200) {
@@ -125,7 +137,7 @@
         const yolcular = kat.map(k => {
           const m = mus[k.musteri_id] || {}; const a = ayir(m.ad);
           return { id: String(k.id), grupId: k.kafile_id, ad: a.ad || '(müşteri kaydı yok)', soyad: a.soyad, telefon: metin(m.telefon), dogum: tarih(m.dogum_tarihi),
-            tc: '', pasaport: '', pasaportGecerlilik: '', uyruk: '', birlikte: k.veli_id ? katAd[k.veli_id] || '' : '', aciklama: '', musteriId: k.musteri_id || '' };
+            tc: '', pasaport: '', pasaportGecerlilik: '', uyruk: '', birlikte: k.veli_id ? katAd[k.veli_id] || '' : '', aciklama: '', musteriId: k.musteri_id || '', odaAdmin: adminOda(k.odalar) };
         });
         const oteller = []; const gor = new Set();
         kafile.forEach(g => (Array.isArray(g.oteller) ? g.oteller : []).forEach(h => {

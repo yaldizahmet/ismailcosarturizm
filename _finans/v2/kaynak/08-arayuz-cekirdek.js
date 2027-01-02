@@ -10,6 +10,9 @@ const DB = () => Store.db;
 const ST = UI.ST, ACT = UI.ACT;
 
 /* ---------- küçük yardımcılar ---------- */
+/* Ana yönetimdeki grup bilgisinden öneriler (tek giriş): iniş şehri Medine ise program Medine'den başlar; grubun otelleri */
+const grupIlkSehir = g => !g || !g.inisSehri ? '' : (sade(g.inisSehri).includes('medine') ? 'medine' : 'mekke');
+const grupOteli = (g, sh) => { const ids = (g && g.otelIdleri) || []; return (DB().host.oteller || []).find(o => ids.includes(o.id) && sade(o.sehir).includes(sade(SEHIR[sh]))) || null; };
 const $ = (s, el) => (el || UI.kok).querySelector(s);
 const $$ = (s, el) => [...(el || UI.kok).querySelectorAll(s)];
 const grupBul = id => (DB().host.gruplar || []).find(g => g.id === id);
@@ -181,6 +184,7 @@ ACT.grupKapat = () => { ST.grupId = ''; ciz(); };
 function anaSistemleEsitle(kaydetme) {
   const db = DB(); const var_ = new Set(db.katilim.map(k => k.yolcuId + '|' + k.grupId)); let n = 0;
   (db.host.yolcular || []).forEach(y => { if (!y.grupId || var_.has(y.id + '|' + y.grupId)) return; const g = (db.host.gruplar || []).find(x => x.id === y.grupId) || {}; db.katilim.push({ id: 'kat-' + uid(), sirketId: g.sirketId || '', yolcuId: y.id, grupId: y.grupId, paketId: '', tip: 'yetiskin', satis: null, satisPb: 'USD', kur: Kur.goruntu(), mekke: {}, medine: {}, yemek: {}, hizmetDisi: {}, ozelFiyat: {}, durum: 'aktif', not: '' }); var_.add(y.id + '|' + y.grupId); n++; });
+  if (n) adminOdaEsitle(db);  // yeni yolcunun oda tipi de ana yönetimdeki oda yerleşiminden
   if (n && !kaydetme) Store.kaydet('Ana sistemden otomatik eşitleme: ' + n + ' yolcu');
   return n;
 }

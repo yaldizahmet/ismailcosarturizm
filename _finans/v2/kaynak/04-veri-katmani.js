@@ -85,6 +85,31 @@ function hostBirlestir(ham, db, ana) {
   }
   return h;
 }
+/* Oda tipi ana yönetimdeki oda yerleşiminden gelir (tek giriş): finansta oda tipi boşsa ya da daha önce ana yönetimden
+   alınmışsa (odaKaynak: 'admin') ana yönetimdeki güncel tip yazılır. Finansta elle seçilen oda tipi (yolcu kartı, toplu atama,
+   yolcu Excel'i) korunur. Paketten gelen satış bedeli oda değişince yeniden hesaplanır; elle yazılan bedel değişmez.
+   Kaydetmez: değişiklik bir sonraki kayıtla sunucuya yazılır; açılışta her seferinde yeniden uygulanır. Döndürür: değişen kayıt sayısı. */
+function adminOdaEsitle(db) {
+  const ym = new Map((db.host.yolcular || []).map(y => [y.id + '|' + y.grupId, y.odaAdmin || {}]));
+  let n = 0;
+  (db.katilim || []).forEach(k => {
+    if (!aktif(k)) return; const ad = ym.get(k.yolcuId + '|' + k.grupId); if (!ad) return; let d = false;
+    ['mekke', 'medine'].forEach(sh => {
+      const a = ad[sh]; const x = k[sh] || {};
+      if (!a || (x.oda === a && x.odaKaynak === 'admin')) return;
+      // finansta elle girilmiş ama ana yönetimdekiyle aynı oda tipi: bağlanır (bundan sonra oda yerleşimi değişince güncellenir)
+      if (x.oda && x.odaKaynak !== 'admin' && x.oda === a && !x.kap) { k[sh] = { ...x, odaKaynak: 'admin' }; d = true; return; }
+      if (x.oda && x.odaKaynak !== 'admin') return;
+      k[sh] = { ...x, oda: a, kap: null, odaKaynak: 'admin' }; d = true;
+    });
+    if (!d) return; n++;
+    if (k.satisKaynak === 'paket' || !girildi(k.satis)) {
+      const p = (db.paketler || []).find(x => x.id === k.paketId && aktif(x)); const v = p ? paketSatisFiyati(p, k.tip, k) : null;
+      if (v !== null && v !== undefined && !(girildi(k.satis) && Math.abs(num(k.satis) - v) < 0.005)) { k.satis = v; k.satisPb = p.satisPb || 'USD'; k.satisKaynak = 'paket'; if (typeof Kur !== 'undefined' && Kur.goruntu) { k.kur = Kur.goruntu(); k.kurTarihi = (Kur.son() || {}).tarih || bugun(); } }
+    }
+  });
+  return n;
+}
 /* Ana sistemde olmayan oteli finansın otel listesine ekler */
 const OTEL_BILGI = ['adres', 'adresAr', 'telefon', 'harita', 'konum'];
 function finansOtelEkle(S, o, kaydetme) {
@@ -132,7 +157,7 @@ const Store = {
   },
   async anaSistemYenile() { this.hostHam = await this.anaSistem.yukle(); this.hostYenile(); },
   /* Ana sistem verisine finans tarafında tutulan tamamlayıcı bilgileri ekler (ana sisteme hiçbir şey yazılmaz). */
-  hostYenile() { this.db.host = hostBirlestir(this.hostHam, this.db, this.anaSistem); },
+  hostYenile() { this.db.host = hostBirlestir(this.hostHam, this.db, this.anaSistem); this.odaDegisen = adminOdaEsitle(this.db); },
   kopya() { const o = {}; FIN_TABLOLAR.forEach(t => o[t] = JSON.parse(JSON.stringify(this.db[t]))); return o; },
   kullanici() { return (this.anaSistem && this.anaSistem.kullanici && this.anaSistem.kullanici()) || { id: 'bilinmiyor', ad: 'Bilinmeyen kullanıcı' }; },
   /* Değişiklikleri bulur, kuralları uygular, denetim izine yazar ve adaptöre gönderir. */

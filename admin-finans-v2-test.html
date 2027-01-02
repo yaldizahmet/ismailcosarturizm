@@ -85,6 +85,8 @@ body.mk-a4 #ufMakbuz .sozlesme{font-size:12px}.uf .sozlesme ol{margin:2px 0 8px 
 .uf .etk.hk{border-color:#F0B4BE;background:#FDF0F2;color:#8E0B21}
 .uf .etk.ok{border-color:#A9D8B9;background:#EEF8F1;color:var(--yesil)}
 .uf .uyari{border:1px solid #E8C66A;background:#FFF8E3;color:#5A4300;border-radius:6px;padding:8px 11px;margin:0 0 10px;font-size:14px}
+.uf .uyari.oneri{border-color:#9DC3E6;background:#EEF6FD;color:#123A5E}
+.uf .uyari.oneri .btn{margin:6px 8px 2px 0}
 .uf .hata{border:1px solid #F0B4BE;background:#FDF0F2;color:#8E0B21;border-radius:6px;padding:8px 11px;margin:0 0 10px;font-size:14px}
 .uf .uyari ul,.uf .hata ul{margin:4px 0 0 18px;padding:0}
 .uf .sekme{display:flex;gap:0;flex-wrap:wrap;margin:10px 0 14px;border:1px solid var(--lac);border-radius:7px;overflow:hidden;width:fit-content;max-width:100%}
@@ -827,6 +829,31 @@ function hostBirlestir(ham, db, ana) {
   }
   return h;
 }
+/* Oda tipi ana yönetimdeki oda yerleşiminden gelir (tek giriş): finansta oda tipi boşsa ya da daha önce ana yönetimden
+   alınmışsa (odaKaynak: 'admin') ana yönetimdeki güncel tip yazılır. Finansta elle seçilen oda tipi (yolcu kartı, toplu atama,
+   yolcu Excel'i) korunur. Paketten gelen satış bedeli oda değişince yeniden hesaplanır; elle yazılan bedel değişmez.
+   Kaydetmez: değişiklik bir sonraki kayıtla sunucuya yazılır; açılışta her seferinde yeniden uygulanır. Döndürür: değişen kayıt sayısı. */
+function adminOdaEsitle(db) {
+  const ym = new Map((db.host.yolcular || []).map(y => [y.id + '|' + y.grupId, y.odaAdmin || {}]));
+  let n = 0;
+  (db.katilim || []).forEach(k => {
+    if (!aktif(k)) return; const ad = ym.get(k.yolcuId + '|' + k.grupId); if (!ad) return; let d = false;
+    ['mekke', 'medine'].forEach(sh => {
+      const a = ad[sh]; const x = k[sh] || {};
+      if (!a || (x.oda === a && x.odaKaynak === 'admin')) return;
+      // finansta elle girilmiş ama ana yönetimdekiyle aynı oda tipi: bağlanır (bundan sonra oda yerleşimi değişince güncellenir)
+      if (x.oda && x.odaKaynak !== 'admin' && x.oda === a && !x.kap) { k[sh] = { ...x, odaKaynak: 'admin' }; d = true; return; }
+      if (x.oda && x.odaKaynak !== 'admin') return;
+      k[sh] = { ...x, oda: a, kap: null, odaKaynak: 'admin' }; d = true;
+    });
+    if (!d) return; n++;
+    if (k.satisKaynak === 'paket' || !girildi(k.satis)) {
+      const p = (db.paketler || []).find(x => x.id === k.paketId && aktif(x)); const v = p ? paketSatisFiyati(p, k.tip, k) : null;
+      if (v !== null && v !== undefined && !(girildi(k.satis) && Math.abs(num(k.satis) - v) < 0.005)) { k.satis = v; k.satisPb = p.satisPb || 'USD'; k.satisKaynak = 'paket'; if (typeof Kur !== 'undefined' && Kur.goruntu) { k.kur = Kur.goruntu(); k.kurTarihi = (Kur.son() || {}).tarih || bugun(); } }
+    }
+  });
+  return n;
+}
 /* Ana sistemde olmayan oteli finansın otel listesine ekler */
 const OTEL_BILGI = ['adres', 'adresAr', 'telefon', 'harita', 'konum'];
 function finansOtelEkle(S, o, kaydetme) {
@@ -874,7 +901,7 @@ const Store = {
   },
   async anaSistemYenile() { this.hostHam = await this.anaSistem.yukle(); this.hostYenile(); },
   /* Ana sistem verisine finans tarafında tutulan tamamlayıcı bilgileri ekler (ana sisteme hiçbir şey yazılmaz). */
-  hostYenile() { this.db.host = hostBirlestir(this.hostHam, this.db, this.anaSistem); },
+  hostYenile() { this.db.host = hostBirlestir(this.hostHam, this.db, this.anaSistem); this.odaDegisen = adminOdaEsitle(this.db); },
   kopya() { const o = {}; FIN_TABLOLAR.forEach(t => o[t] = JSON.parse(JSON.stringify(this.db[t]))); return o; },
   kullanici() { return (this.anaSistem && this.anaSistem.kullanici && this.anaSistem.kullanici()) || { id: 'bilinmiyor', ad: 'Bilinmeyen kullanıcı' }; },
   /* Değişiklikleri bulur, kuralları uygular, denetim izine yazar ve adaptöre gönderir. */
@@ -1263,6 +1290,9 @@ const DB = () => Store.db;
 const ST = UI.ST, ACT = UI.ACT;
 
 /* ---------- küçük yardımcılar ---------- */
+/* Ana yönetimdeki grup bilgisinden öneriler (tek giriş): iniş şehri Medine ise program Medine'den başlar; grubun otelleri */
+const grupIlkSehir = g => !g || !g.inisSehri ? '' : (sade(g.inisSehri).includes('medine') ? 'medine' : 'mekke');
+const grupOteli = (g, sh) => { const ids = (g && g.otelIdleri) || []; return (DB().host.oteller || []).find(o => ids.includes(o.id) && sade(o.sehir).includes(sade(SEHIR[sh]))) || null; };
 const $ = (s, el) => (el || UI.kok).querySelector(s);
 const $$ = (s, el) => [...(el || UI.kok).querySelectorAll(s)];
 const grupBul = id => (DB().host.gruplar || []).find(g => g.id === id);
@@ -1434,6 +1464,7 @@ ACT.grupKapat = () => { ST.grupId = ''; ciz(); };
 function anaSistemleEsitle(kaydetme) {
   const db = DB(); const var_ = new Set(db.katilim.map(k => k.yolcuId + '|' + k.grupId)); let n = 0;
   (db.host.yolcular || []).forEach(y => { if (!y.grupId || var_.has(y.id + '|' + y.grupId)) return; const g = (db.host.gruplar || []).find(x => x.id === y.grupId) || {}; db.katilim.push({ id: 'kat-' + uid(), sirketId: g.sirketId || '', yolcuId: y.id, grupId: y.grupId, paketId: '', tip: 'yetiskin', satis: null, satisPb: 'USD', kur: Kur.goruntu(), mekke: {}, medine: {}, yemek: {}, hizmetDisi: {}, ozelFiyat: {}, durum: 'aktif', not: '' }); var_.add(y.id + '|' + y.grupId); n++; });
+  if (n) adminOdaEsitle(db);  // yeni yolcunun oda tipi de ana yönetimdeki oda yerleşiminden
   if (n && !kaydetme) Store.kaydet('Ana sistemden otomatik eşitleme: ' + n + ' yolcu');
   return n;
 }
@@ -1491,7 +1522,9 @@ function eksikListesi(R, grupAdiYaz) {
     if (G.satisEksik) l.push(`<button class="eks" data-act="grupAc" data-id="${gid}" data-b="yolcu">${esc(on)}${G.satisEksik} yolcunun satış bedeli girilmemiş <b>›</b></button>`);
     if (!G.eksikKalem && G.gercekBekleyen) l.push(`<button class="eks" data-act="grupAc" data-id="${gid}" data-b="maliyet">${esc(on)}${G.gercekBekleyen} kalemin gerçekleşen fiyatı girilmemiş <b>›</b></button>`);
   });
-  return l.length ? `<div class="uyari eksikler"><b>Eksikler – kâr henüz hesaplanamıyor</b>${l.join('')}</div>` : '';
+  const sirketsiz = Store.anaSistem.sirketFinansta ? R.gruplar.map(x => x.grup).filter(g => !g.sirketId) : [];
+  const oneri = grupAdiYaz && sirketsiz.length ? sirketOneriKutusu(sirketsiz) : '';
+  return oneri + (l.length ? `<div class="uyari eksikler"><b>Eksikler – kâr henüz hesaplanamıyor</b>${l.join('')}</div>` : '');
 }
 UI.ekranlar.genel = function () {
   const gr = gorunurGruplar();
@@ -1563,6 +1596,61 @@ ACT.devredenAc = () => {
 ACT.eksikAc = d => { ST.menu = 'genel'; ST.grupId = d.g; ST.bolum = 'maliyet'; ST.secili = {}; ciz(); const m = DB().maliyetler.find(x => x.id === d.m); if (m && Yetki.var('maliyet_giris')) maliyetAc(m, grupBul(d.g)); };
 
 /* ---------------- GRUP MALİYETLERİ PANELİ ---------------- */
+/* ---- Az veri girişi: sistem önerir, kullanıcı tek tıkla onaylar ---- */
+/* Varsayılan şirket: İsmail Coşar Turizm (Begül yalnız istisna; yukarıdaki seçimden değiştirilir) */
+function varsayilanSirket() { const l = DB().sirketler || []; return l.find(s => sade(s.ad).includes('ismail')) || l[0] || null; }
+function sirketOneriKutusu(gs) {
+  const s = varsayilanSirket(); const l = gs.filter(g => g.sirketFinansta && !g.sirketId);
+  if (!l.length) return '';
+  if (!s || !Yetki.var('maliyet_giris')) return uyariKutusu(['Bu grubun şirketi seçilmedi (İsmail Coşar Turizm / Begül Turizm). Tahsilat girebilmek için şirketi seçin.']);
+  const ne = l.length === 1 ? 'Bu grubun şirketi seçilmedi' : `${l.length} grubun şirketi seçilmedi`;
+  return `<div class="uyari oneri">${esc(ne)}; tahsilat ve ödeme girilemiyor. <b>${esc(s.ad)}</b> olarak ayarlansın mı?
+    <button class="btn" data-act="sirketOneriUygula" data-s="${esc(s.id)}" data-g="${esc(l.map(g => g.id).join(','))}">Evet, ${esc(s.ad)} olsun</button>
+    <span class="not">${l.length === 1 ? 'Başka şirketse yukarıdaki seçimden değiştirin.' : 'Başka şirkete ait grubu kendi ekranından seçin.'}</span></div>`;
+}
+ACT.sirketOneriUygula = d => {
+  Yetki.iste('maliyet_giris'); const ids = String(d.g || '').split(',').filter(Boolean); const hata = [];
+  ids.forEach(id => { try { grupSirketAyarla(Store, id, d.s, true); } catch (e) { hata.push(grupAd(grupBul(id) || { kod: id }) + ': ' + e.message); } });
+  Store.kaydet('Grubun şirketi (öneri onaylandı): ' + ((DB().sirketler.find(s => s.id === d.s) || {}).ad || d.s) + ' – ' + (ids.length - hata.length) + ' grup');
+  bildir(hata.length ? 'Bazı gruplar değiştirilemedi: ' + hata.join('; ') : 'Şirket kaydedildi', !!hata.length); ciz();
+};
+/* Finansta elle seçilmiş oda tipi ana yönetimdeki oda yerleşiminden farklıysa düzeltmeyi önerir (kendiliğinden değiştirmez) */
+function odaFarklari(g) {
+  const ym = new Map((DB().host.yolcular || []).filter(y => y.grupId === g.id).map(y => [y.id, y.odaAdmin || {}]));
+  return (DB().katilim || []).filter(k => k.grupId === g.id && aktif(k)).filter(k => { const a = ym.get(k.yolcuId) || {};
+    return ['mekke', 'medine'].some(sh => a[sh] && k[sh] && k[sh].oda && k[sh].odaKaynak !== 'admin' && k[sh].oda !== a[sh]); });
+}
+function odaFarkOneriKutusu(g) {
+  if (!Yetki.var('maliyet_giris') && !Yetki.var('satis_giris')) return '';
+  const l = odaFarklari(g); if (!l.length) return '';
+  return `<div class="uyari oneri">${l.length} yolcunun finanstaki oda tipi ana yönetimdeki oda yerleşiminden farklı. Oda yerleşimine göre düzeltilsin mi?
+    <button class="btn" data-act="odaFarkUygula" data-g="${esc(g.id)}">Evet, oda yerleşimine göre düzelt</button>
+    <button class="btn lnk" data-act="bolum" data-b="yolcu">Önce yolcuları göster</button>
+    <span class="not">Paketten gelen satış bedeli yeni oda tipine göre yenilenir; elle yazılmış bedel değişmez.</span></div>`;
+}
+ACT.odaFarkUygula = d => {
+  if (!Yetki.var('satis_giris')) Yetki.iste('maliyet_giris');
+  const g = grupBul(d.g); if (!g) throw new Error('Grup bulunamadı'); const l = odaFarklari(g); if (!l.length) return;
+  const ym = new Map((DB().host.yolcular || []).filter(y => y.grupId === g.id).map(y => [y.id, y.odaAdmin || {}]));
+  l.forEach(k => { const a = ym.get(k.yolcuId) || {}; ['mekke', 'medine'].forEach(sh => { if (a[sh]) k[sh] = { ...(k[sh] || {}), oda: a[sh], kap: null, odaKaynak: 'admin' }; }); paketSatisUygula(k); });
+  Store.kaydet(`Oda tipi oda yerleşimine göre düzeltildi (öneri onaylandı): ${l.length} yolcu`); bildir(`${l.length} yolcunun oda tipi düzeltildi`); ciz();
+};
+/* Grupta tek paket varsa paketi seçilmemiş yolculara atamayı önerir (birden çok pakette kişi kartı / toplu atama) */
+function paketOneriKutusu(g) {
+  const ps = (DB().paketler || []).filter(p => p.grupId === g.id && aktif(p)); if (ps.length !== 1) return '';
+  const ks = (DB().katilim || []).filter(k => k.grupId === g.id && aktif(k) && !k.paketId); if (!ks.length) return '';
+  if (!Yetki.var('satis_giris') && !Yetki.var('maliyet_giris')) return '';
+  return `<div class="uyari oneri">${ks.length} yolcunun paketi seçilmemiş. Gruptaki tek paket <b>${esc(ps[0].ad)}</b>; hepsine atansın mı?
+    <button class="btn" data-act="paketOneriUygula" data-g="${esc(g.id)}" data-p="${esc(ps[0].id)}">Evet, ${ks.length} yolcuya ata</button>
+    <span class="not">Satış bedeli paketten ve oda tipinden hesaplanır; elle girilmiş bedel değişmez.</span></div>`;
+}
+ACT.paketOneriUygula = d => {
+  if (!Yetki.var('satis_giris')) Yetki.iste('maliyet_giris');
+  const p = paketBul(d.p); if (!p || !aktif(p) || p.grupId !== d.g) throw new Error('Paket bulunamadı');
+  const ks = (DB().katilim || []).filter(k => k.grupId === d.g && aktif(k) && !k.paketId); if (!ks.length) return;
+  ks.forEach(k => { k.paketId = p.id; paketSatisUygula(k); });
+  Store.kaydet(`Paket atandı (öneri onaylandı): ${p.ad} – ${ks.length} yolcu`); bildir(`${ks.length} yolcuya “${p.ad}” atandı`); ciz();
+};
 function grupPaneli(grupId, gomulu) {
   const g = grupBul(grupId);
   if (!g) return `<div class="hata">Grup bulunamadı. Ana yönetimde grubun varlığını kontrol edin.</div>`;
@@ -1573,7 +1661,7 @@ function grupPaneli(grupId, gomulu) {
     ? ` <select data-grupsirket="${esc(g.id)}" aria-label="Grubun şirketi" style="font-size:13px;width:auto">${g.sirketId ? '' : opt('', '— Şirket seçin —', '')}${DB().sirketler.map(s => opt(s.id, s.ad, g.sirketId)).join('')}</select>`
     : ` <span class="not">${esc(g.sirketId ? sirketAdi(g.sirketId) : 'Şirket seçilmedi')}</span>`;
   let h = `<div class="grupbas">${gomulu ? `<b>Grup Maliyetleri – ${esc(grupAd(g))}</b>` : ''}<span class="not">Şirket:</span>${sirketSecimi}</div>
-   ${g.sirketFinansta && !g.sirketId ? uyariKutusu(['Bu grubun şirketi seçilmedi (İsmail Coşar Turizm / Begül Turizm). Tahsilat girebilmek için yukarıdan şirketi seçin.']) : ''}
+   ${g.sirketFinansta && !g.sirketId ? sirketOneriKutusu([g]) : ''}${paketOneriKutusu(g)}${odaFarkOneriKutusu(g)}
    <div class="sekme" role="tablist">${[['ozet', 'Paket özeti'], ['paket', `Paketler (${Object.values(G.paketler).filter(p => p.id !== '_').length})`], ['yolcu', `Yolcular (${G.toplamKisi})`], ['maliyet', `Maliyetler (${Object.keys(G.kalemler).length})`], ['program', `Program (${DB().programlar.filter(x => x.grupId === g.id && aktif(x)).length})`]].map(([k, t]) => `<button role="tab" aria-selected="${b === k}" data-act="bolum" data-b="${k}" class="${b === k ? 'on' : ''}">${t}</button>`).join('')}</div>`;
   if (Yetki.var('maliyet_giris')) h += `<div class="arac excel-satir"><span class="not">Yolcu Excel’i:</span><button class="btn lnk" data-act="yolcuExcelIndir" data-dolu="0">boş indir</button><button class="btn lnk" data-act="yolcuExcelIndir" data-dolu="1">dolu indir</button>${Yetki.var('toplu_aktarim') ? '<button class="btn lnk" data-act="yolcuExcelAc">yükle</button>' : ''}</div>
     <div class="arac excel-satir"><span class="not">Kapsamlı organizasyon Excel’i (isteğe bağlı):</span><button class="btn lnk" data-act="grupExcelIndir">indir</button>${Yetki.var('toplu_aktarim') ? '<button class="btn lnk" data-act="grupExcelAc">yükle</button>' : ''}${DB().aktarimlar.some(a => a.grupId === g.id) ? `<button class="btn lnk" data-act="aktarimGecmisi">Aktarım geçmişi (${DB().aktarimlar.filter(a => a.grupId === g.id).length})</button>` : ''}</div>`;
@@ -1659,13 +1747,13 @@ function paketFormu(p, g) {
    ${alan('Gidiş tarihi', tarihGiris('gidis', p.gidis))}${alan('Dönüş tarihi', tarihGiris('donus', p.donus))}
    ${alan('Süre (gün)', `<input name="sure" list="ufSureler" inputmode="numeric" value="${esc(p.sure ?? '')}" placeholder="7, 10, 14, 20, 21 veya özel"><datalist id="ufSureler">${[7, 10, 14, 20, 21].map(n => `<option value="${n}">`).join('')}</datalist>`)}
    ${alan('Mekke gece', sayiGiris('mekkeGece', p.mekkeGece ?? (p.mekkeGiris && p.mekkeCikis ? gunFarki(p.mekkeGiris, p.mekkeCikis) : ''), 'placeholder="ör. 10"'))}${alan('Medine gece', sayiGiris('medineGece', p.medineGece ?? (p.medineGiris && p.medineCikis ? gunFarki(p.medineGiris, p.medineCikis) : ''), 'placeholder="ör. 3"'))}
-   ${alan('Program hangi şehirden başlıyor', `<select name="ilkSehir">${opt('mekke', 'Önce Mekke, sonra Medine', p.ilkSehir || 'mekke')}${opt('medine', 'Önce Medine, sonra Mekke', p.ilkSehir || 'mekke')}</select>`)}
+   ${alan('Program hangi şehirden başlıyor', `<select name="ilkSehir">${opt('mekke', 'Önce Mekke, sonra Medine', p.ilkSehir || grupIlkSehir(g) || 'mekke')}${opt('medine', 'Önce Medine, sonra Mekke', p.ilkSehir || grupIlkSehir(g) || 'mekke')}</select>`)}
    <div class="gen not">Gidiş tarihi ve gece sayıları girilince otel giriş-çıkış ve dönüş tarihleri önerilir; uçuş ve konaklama farklıysa tarihleri elle düzeltebilirsiniz.</div>
    ${Yetki.var('satis_giris') ? `<div class="gen" style="border-top:1px solid var(--cizgi);padding-top:8px"><b style="font-size:13px;color:var(--lac)">Kişi başı satış bedeli</b> <span class="not">(yolcunun satış bedeli boşsa tipine göre bu bedel yazılır; ücretsiz yolcu ve personel 0)</span></div>
    ${alan('Yetişkin', sayiGiris('satisYetiskin', (p.satis || {}).yetiskin))}${SATIS_ODA.map(([n, a]) => alan(`Yetişkin – ${a} oda`, sayiGiris('satisOda' + n, paketOdaFiyatlari(p)[n], 'placeholder="boş: yetişkin bedeli"'))).join('')}${alan('Çocuk', sayiGiris('satisCocuk', (p.satis || {}).cocuk, 'placeholder="boş: yetişkin bedeli"'))}${alan('Bebek', sayiGiris('satisBebek', (p.satis || {}).bebek, 'placeholder="boş: yetişkin bedeli"'))}${alan('Para birimi', `<select name="satisPb">${['USD', 'EUR', 'SAR', 'TRY'].map(x => opt(x, PB_AD[x], p.satisPb || 'USD')).join('')}</select>`)}` : ''}
-   ${alan('Mekke oteli', otelSecici('mekkeOtelId', 'mekke', p.mekkeOtelId))}${alan('Mekke giriş', tarihGiris('mekkeGiris', p.mekkeGiris))}${alan('Mekke çıkış', tarihGiris('mekkeCikis', p.mekkeCikis))}
+   ${alan('Mekke oteli', otelSecici('mekkeOtelId', 'mekke', p.mekkeOtelId || (p.id ? '' : (grupOteli(g, 'mekke') || {}).id)))}${alan('Mekke giriş', tarihGiris('mekkeGiris', p.mekkeGiris))}${alan('Mekke çıkış', tarihGiris('mekkeCikis', p.mekkeCikis))}
    ${alan('Mekke yemek gün sayısı', sayiGiris('yemekMekke', yg.mekke, 'placeholder="boş: gece sayısı"'))}${alan('Mekke oteli Harem’e uzaklık (metre)', sayiGiris('mekkeMesafe', p.mekkeMesafe))}${yeniOtel('mekke')}
-   ${alan('Medine oteli', otelSecici('medineOtelId', 'medine', p.medineOtelId))}${alan('Medine giriş', tarihGiris('medineGiris', p.medineGiris))}${alan('Medine çıkış', tarihGiris('medineCikis', p.medineCikis))}
+   ${alan('Medine oteli', otelSecici('medineOtelId', 'medine', p.medineOtelId || (p.id ? '' : (grupOteli(g, 'medine') || {}).id)))}${alan('Medine giriş', tarihGiris('medineGiris', p.medineGiris))}${alan('Medine çıkış', tarihGiris('medineCikis', p.medineCikis))}
    ${alan('Medine yemek gün sayısı', sayiGiris('yemekMedine', yg.medine, 'placeholder="boş: gece sayısı"'))}${alan('Medine oteli Harem’e uzaklık (metre)', sayiGiris('medineMesafe', p.medineMesafe))}${yeniOtel('medine')}
    ${['Gidis', 'Donus'].map(y => `<div class="gen" style="border-top:1px solid var(--cizgi);padding-top:8px"><b style="font-size:13px;color:var(--lac)">${y === 'Gidis' ? 'Gidiş uçuşu' : 'Dönüş uçuşu'}</b></div>
      ${alan('Uçuş no', giris('ucus' + y + 'No', p['ucus' + y + 'No'] || (!p['ucus' + y + 'Tarih'] ? p['ucus' + y] : ''), 'placeholder="ör. TK 108"'))}${alan('Güzergâh', giris('ucus' + y + 'Guzergah', p['ucus' + y + 'Guzergah'], `placeholder="${y === 'Gidis' ? 'ör. IST–JED' : 'ör. MED–IST'}"`))}
@@ -1802,7 +1890,8 @@ ACT.kartAc = d => kartAc(d.id);
 function katilimFormu(k, g) {
   const ps = DB().paketler.filter(p => p.grupId === g.id && aktif(p));
   const ms = DB().maliyetler.filter(m => m.grupId === g.id && aktif(m));
-  const oda = (s, o = {}) => `${alan(SEHIR[s] + ' oda tipi', `<select name="${s}Oda">${secenek(ODA, o.oda, '— seçin —')}</select>`)}${alan(SEHIR[s] + ' özel kapasite', sayiGiris(s + 'Kap', o.kap, 'placeholder="yalnız özel"'))}${alan(SEHIR[s] + ' oda no', giris(s + 'No', o.no))}${alan(SEHIR[s] + ' yemek günü', sayiGiris(s + 'Yemek', (k.yemek || {})[s], 'placeholder="boş: paketten"'))}`;
+  const adm = ((DB().host.yolcular || []).find(y => y.id === k.yolcuId && y.grupId === k.grupId) || {}).odaAdmin || {};
+  const oda = (s, o = {}) => `${alan(SEHIR[s] + ' oda tipi' + (adm[s] ? ` (oda yerleşimi: ${(ODA[adm[s]] || {}).ad || adm[s]})` : ''), `<select name="${s}Oda">${secenek(ODA, o.oda, '— seçin —')}</select>`)}${alan(SEHIR[s] + ' özel kapasite', sayiGiris(s + 'Kap', o.kap, 'placeholder="yalnız özel"'))}${alan(SEHIR[s] + ' oda no', giris(s + 'No', o.no))}${alan(SEHIR[s] + ' yemek günü', sayiGiris(s + 'Yemek', (k.yemek || {})[s], 'placeholder="boş: paketten"'))}`;
   return `<div class="ff">${alan('Paket', `<select name="paketId">${opt('', '— seçin —', k.paketId)}${ps.map(p => opt(p.id, p.ad, k.paketId)).join('')}</select>`)}${alan('Yolcu tipi', `<select name="tip">${secenek(YOLCU_TIP, k.tip)}</select>`)}
     ${alan('Satış bedeli', sayiGiris('satis', k.satis, Yetki.var('satis_giris') ? 'placeholder="girilmemiş"' : 'readonly'))}${alan('Satış para birimi', pbSec(k.satisPb || 'USD'))}${kurAlani(k.satisPb || 'USD', k.kur)}
     ${oda('mekke', k.mekke)}${oda('medine', k.medine)}
@@ -1831,7 +1920,9 @@ ACT.katilimDuzenle = d => {
       if (Yetki.var('satis_giris') && !paketten) { k.satis = satis; k.satisPb = v.pb; k.kur = kur; k.kurTarihi = (Kur.son() || {}).tarih || bugun(); delete k.satisKaynak; }
       if (Yetki.var('satis_giris') && satis === null && k.satisKaynak !== 'paket') { k.satis = null; }
       Object.assign(k, { paketId: v.paketId, tip: v.tip, not: v.not });
-      ['mekke', 'medine'].forEach(s => { k[s] = { oda: v[s + 'Oda'], kap: v[s + 'Oda'] === 'ozel' ? sayiOku(v[s + 'Kap']) : null, no: adDuzelt(v[s + 'No']) }; (k.yemek = k.yemek || {})[s] = sayiOku(v[s + 'Yemek']); });
+      // ana yönetimdeki oda tipiyle aynı bırakılırsa oradan gelmeye devam eder (oda yerleşimi değişince finans da güncellenir)
+      const adm = ((DB().host.yolcular || []).find(y => y.id === k.yolcuId && y.grupId === k.grupId) || {}).odaAdmin || {};
+      ['mekke', 'medine'].forEach(s => { k[s] = { oda: v[s + 'Oda'], kap: v[s + 'Oda'] === 'ozel' ? sayiOku(v[s + 'Kap']) : null, no: adDuzelt(v[s + 'No']) }; if (adm[s] && adm[s] === v[s + 'Oda']) k[s].odaKaynak = 'admin'; (k.yemek = k.yemek || {})[s] = sayiOku(v[s + 'Yemek']); });
       if (Object.keys(ucusOzel).length) k.ucus = ucusOzel; else delete k.ucus;
       if (paketten) { if (satis === null) delete k.satisKaynak; if (satis === null) k.satis = null; paketSatisUygula(k); }
       k.hizmetDisi = {}; k.ozelFiyat = {};
@@ -1869,7 +1960,7 @@ ACT.topluAc = () => {
       const kur = Kur.goruntu(v.pb, v.kur); if (satis !== null && v.pb !== 'USD' && !(kurDeger(kur, v.pb) > 0)) { pMesaj(el, ['Kur girilmemiş']); return false; }
       ids.forEach(id => { const k = katilimBul(id);
         if (v.paketId) k.paketId = v.paketId; if (v.tip) k.tip = v.tip;
-        ['mekke', 'medine'].forEach(s => { if (v[s + 'Oda']) k[s] = { ...(k[s] || {}), oda: v[s + 'Oda'], kap: null }; });
+        ['mekke', 'medine'].forEach(s => { if (v[s + 'Oda']) { const x = { ...(k[s] || {}), oda: v[s + 'Oda'], kap: null }; delete x.odaKaynak; k[s] = x; } });
         if (satis !== null) { k.satis = satis; k.satisPb = v.pb; k.kur = kur; k.kurTarihi = (Kur.son() || {}).tarih || bugun(); k.satisKaynak = 'elle'; }
         else paketSatisUygula(k);
         if (v.hizmet) { k.hizmetDisi = k.hizmetDisi || {}; if (v.hizmetDurum === 'alma') k.hizmetDisi[v.hizmet] = true; else delete k.hizmetDisi[v.hizmet]; } });
@@ -2782,7 +2873,7 @@ async function yolcuSatirlariniUygula(W, secilen, ops = {}) {
         const k = DB().katilim.find(x => x.yolcuId === s.yolcuId && x.grupId === g.id); if (!k) throw new Error('Finans kaydı bulunamadı: ' + s.etiket);
         const F = s.F;
         if (F.paketId) k.paketId = F.paketId; if (F.tip) k.tip = F.tip;
-        ['mekke', 'medine'].forEach(sh => { if (F[sh]) k[sh] = { ...(k[sh] || {}), ...F[sh] }; });
+        ['mekke', 'medine'].forEach(sh => { if (F[sh]) { k[sh] = { ...(k[sh] || {}), ...F[sh] }; if (F[sh].oda) delete k[sh].odaKaynak; } });  // Excel'de yazılan oda tipi ana yönetimdekinin önüne geçer
         if (F.yemek) k.yemek = { ...(k.yemek || {}), ...F.yemek };
         if (F.satis !== undefined && Yetki.var('satis_giris') && !(girildi(k.satis) && yakin(num(k.satis), F.satis) && (k.satisPb || 'USD') === F.satisPb)) { k.satis = F.satis; k.satisPb = F.satisPb; k.kur = Kur.goruntu(); k.kurTarihi = (Kur.son() || {}).tarih || ''; k.satisKaynak = 'elle'; }
         if (F.not) k.not = F.not;
@@ -3552,7 +3643,7 @@ function hazirSayfalari(secim) {
   const satir = (kol, o) => kol.map(([k]) => o[k] ?? '');
   secim.forEach(s => {
     // Medine'den başlayan pakette önce Medine, sonra Mekke konaklaması (dönüş ikinci şehirden)
-    const h = s.h; const g0 = s.gidis; const medIlk = h.ilkSehir === 'medine' && num(h.mekkeGece) && num(h.medineGece);
+    const h = s.h; const g0 = s.gidis; const medIlk = (s.ilkSehir || h.ilkSehir) === 'medine' && num(h.mekkeGece) && num(h.medineGece);
     const T_ = medIlk ? (() => { const a = tarihEkle(g0, h.medineGece), b = tarihEkle(a, h.mekkeGece); return { mg: a, mc: b, dg: g0, dc: a, son: b }; })()
       : (() => { const a = tarihEkle(g0, h.mekkeGece), b = tarihEkle(a, h.medineGece); return { mg: g0, mc: a, dg: a, dc: b, son: b }; })();
     const u = s.ucus || {};
@@ -3579,7 +3670,7 @@ const hazirPaketSonra = (g, secim) => db => secim.forEach(s => { const o = (s.h.
   if (Object.keys(o).length && !((p.satis || {}).oda)) p.satis = { ...(p.satis || {}), oda: { ...o } };
   ['mekke', 'medine'].forEach(sh => { if (!girildi(p[sh + 'Mesafe']) && girildi(s.h[sh + 'Mesafe'])) p[sh + 'Mesafe'] = s.h[sh + 'Mesafe']; });
   // paket formundaki tarih önerisi için gece sayıları ve başlangıç şehri
-  if (!girildi(p.mekkeGece)) p.mekkeGece = num(s.h.mekkeGece); if (!girildi(p.medineGece)) p.medineGece = num(s.h.medineGece); if (!p.ilkSehir) p.ilkSehir = s.h.ilkSehir || 'mekke'; });
+  if (!girildi(p.mekkeGece)) p.mekkeGece = num(s.h.mekkeGece); if (!girildi(p.medineGece)) p.medineGece = num(s.h.medineGece); if (!p.ilkSehir) p.ilkSehir = s.ilkSehir || s.h.ilkSehir || 'mekke'; });
 
 /* ---------- Grupta: hazır paketten ekle ---------- */
 ACT.hazirdanEkle = () => {
@@ -3589,15 +3680,15 @@ ACT.hazirdanEkle = () => {
   const mevcut = DB().paketler.filter(p => p.grupId === g.id && aktif(p)).map(p => sade(p.ad));
   const otelListe = s => `<datalist id="hdOtel_${s}">${[...new Set((DB().host.oteller || []).filter(o => !o.sehir || sade(o.sehir).includes(sade(SEHIR[s]))).map(o => o.ad))].map(a => `<option value="${esc(a)}">`).join('')}</datalist>`;
   const p = pencere('Hazır paketten ekle – ' + grupAd(g), `<div data-gx><div class="not" style="margin-bottom:8px">Kullanacağınız paketleri işaretleyin. Tarihler gidiş tarihinden ve paketin gece sayılarından hesaplanır; oteller bu organizasyona göre değiştirilebilir. Maliyetler gruba kopyalanır, sonra gruptan düzeltebilirsiniz.</div>
-    <div class="ff">${alan('Gidiş tarihi', `<input name="gidis" type="date" value="${esc(g.baslangic || '')}">`)}</div>${otelListe('mekke')}${otelListe('medine')}
+    <div class="ff">${alan('Gidiş tarihi', `<input name="gidis" type="date" value="${esc(g.baslangic || '')}">`)}${grupIlkSehir(g) ? alan('Program hangi şehirden başlıyor', `<select name="ilkSehir">${opt('', 'Hazır paketteki gibi', '')}${opt('mekke', 'Önce Mekke (iniş Cidde/Mekke)', grupIlkSehir(g))}${opt('medine', 'Önce Medine (iniş Medine)', grupIlkSehir(g))}</select>`) : ''}</div>${otelListe('mekke')}${otelListe('medine')}
     <div class="tw"><table><thead><tr><th></th><th>Hazır paket</th><th>Gece</th><th>Mekke oteli</th><th>Medine oteli</th></tr></thead><tbody>
     ${hs.map(h => { const var_ = mevcut.includes(sade(h.ad)); return `<tr><td><input type="checkbox" name="hs_${esc(h.id)}" ${var_ ? 'disabled' : ''}></td><td>${esc(h.ad)}${var_ ? ' <span class="etk">grupta var</span>' : ''}</td><td class="n">${num(h.mekkeGece)} + ${num(h.medineGece)}</td>
-      <td><input name="mo_${esc(h.id)}" value="${esc(h.mekkeOtel || '')}" list="hdOtel_mekke" ${num(h.mekkeGece) ? '' : 'disabled'}></td><td><input name="do_${esc(h.id)}" value="${esc(h.medineOtel || '')}" list="hdOtel_medine" ${num(h.medineGece) ? '' : 'disabled'}></td></tr>`; }).join('')}
+      <td><input name="mo_${esc(h.id)}" value="${esc((grupOteli(g, 'mekke') || {}).ad || h.mekkeOtel || '')}" list="hdOtel_mekke" ${num(h.mekkeGece) ? '' : 'disabled'}></td><td><input name="do_${esc(h.id)}" value="${esc((grupOteli(g, 'medine') || {}).ad || h.medineOtel || '')}" list="hdOtel_medine" ${num(h.medineGece) ? '' : 'disabled'}></td></tr>`; }).join('')}
     </tbody></table></div><div class="arac"><button class="btn" data-hdonizle>Önizle</button></div></div>`, { butonlar: '<button class="btn ik" data-act="hazirAc">Hazır paketleri düzenle</button>' });
   $('[data-hdonizle]', p).onclick = () => {
     const v = oku(p); const H = [];
     const gidis = v.gidis; if (!gidis) H.push('Gidiş tarihini girin');
-    const secim = hs.filter(h => v['hs_' + h.id]).map(h => ({ h, ad: h.ad, gidis, mekkeOtel: adDuzelt(v['mo_' + h.id]), medineOtel: adDuzelt(v['do_' + h.id]) }));
+    const secim = hs.filter(h => v['hs_' + h.id]).map(h => ({ h, ad: h.ad, gidis, ilkSehir: v.ilkSehir || h.ilkSehir || 'mekke', mekkeOtel: adDuzelt(v['mo_' + h.id]), medineOtel: adDuzelt(v['do_' + h.id]) }));
     if (!secim.length) H.push('En az bir paket işaretleyin');
     secim.forEach(s => ['mekke', 'medine'].forEach(sh => { if (num(s.h[sh + 'Gece']) && !s[sh + 'Otel']) H.push(`${s.ad}: ${SEHIR[sh]} otelini yazın`); }));
     if (H.length) { pMesaj(p, H); return; }
@@ -4156,6 +4247,18 @@ if (typeof window !== 'undefined') window.UmreFinans = UmreFinans;
     };
   }
 
+  /* Ana yönetimdeki oda yerleşimi (kafile_katilimcilar.odalar: { Mekke: { no, tip: '2 kişilik' }, Medine: {...} })
+     → finansın oda tipi: { mekke: 'iki', medine: 'iki' }. Tanınmayan/boş tip alınmaz. */
+  const ODA_SAYI = { 1: 'tek', 2: 'iki', 3: 'uc', 4: 'dort', 5: 'bes', 6: 'alti' };
+  function adminOda(o) {
+    const r = {}; if (!o || typeof o !== 'object') return r;
+    Object.entries(o).forEach(([a, v]) => {
+      const an = metin(a).toLocaleLowerCase('tr'); const sh = an.includes('medine') ? 'medine' : (an.includes('mekke') ? 'mekke' : null);
+      const tip = metin(v && typeof v === 'object' ? v.tip : '').toLocaleLowerCase('tr'); if (!sh || !tip || r[sh]) return;
+      const s = (tip.match(/\d+/) || [])[0]; const k = /tek/.test(tip) ? 'tek' : (s ? ODA_SAYI[Math.min(6, +s)] : null); if (k) r[sh] = k;
+    });
+    return r;
+  }
   /* ---------- Ana yönetim: gruplar, katılımcılar, oteller (okuma) + yeni katılımcı ekleme ---------- */
   function IsmailCosarAnaSistem(sb, oturum, rol, finans, ops = {}) {
     const kul = { id: oturum.user.id, ad: oturum.user.email || 'Kullanıcı', rol, sirketler: ['*'] };
@@ -4164,15 +4267,15 @@ if (typeof window !== 'undefined') window.UmreFinans = UmreFinans;
       sirketFinansta: true, kimlikFinansta: true, otellerFinansta: true,
       kullanici() { return kul; },
       async yukle() {
-        const kafile = await hepsi(() => sb.from('kafileler').select('id,kod,ad,baslangic,bitis,aktif,oteller,tur_turu').order('baslangic', { ascending: false }));
+        const kafile = await hepsi(() => sb.from('kafileler').select('id,kod,ad,baslangic,bitis,aktif,oteller,tur_turu,inis_sehri,donus_sehri').order('baslangic', { ascending: false }));
         // Finansa yalnız aktif gruplar ve daha önce finans kaydı açılmış gruplar gelir (eski/pasif gruplar kalabalık etmesin)
         const v = finans.son || {}; const kayitli = new Set();
         ['katilim', 'paketler', 'maliyetler', 'tahsilatlar', 'odemeler', 'grupAyarlari'].forEach(t => (v[t] || []).forEach(r => { if (r.grupId) kayitli.add(r.grupId); if (t === 'grupAyarlari') kayitli.add(r.id); }));
         const secili = kafile.filter(g => g.aktif !== false || kayitli.has(g.id));
-        const gruplar = secili.map(g => ({ id: g.id, kod: metin(g.kod), ad: metin(g.ad) || metin(g.kod), baslangic: tarih(g.baslangic), bitis: tarih(g.bitis), aktif: g.aktif !== false, turTuru: metin(g.tur_turu), kapasite: null /* canlı kafileler tablosunda kapasite sütunu yok */ }));
+        const gruplar = secili.map(g => ({ id: g.id, kod: metin(g.kod), ad: metin(g.ad) || metin(g.kod), baslangic: tarih(g.baslangic), bitis: tarih(g.bitis), aktif: g.aktif !== false, turTuru: metin(g.tur_turu), inisSehri: metin(g.inis_sehri), donusSehri: metin(g.donus_sehri), otelIdleri: (Array.isArray(g.oteller) ? g.oteller : []).filter(h => h && h.ad).map(h => 'otel:' + sade(h.sehir) + ':' + sade(h.ad)), kapasite: null /* canlı kafileler tablosunda kapasite sütunu yok */ }));
         const ids = secili.map(g => g.id);
         const kat = [];
-        for (let i = 0; i < ids.length; i += 100) kat.push(...await hepsi(() => sb.from('kafile_katilimcilar').select('id,kafile_id,musteri_id,veli_id').in('kafile_id', ids.slice(i, i + 100)).order('id')));
+        for (let i = 0; i < ids.length; i += 100) kat.push(...await hepsi(() => sb.from('kafile_katilimcilar').select('id,kafile_id,musteri_id,veli_id,odalar').in('kafile_id', ids.slice(i, i + 100)).order('id')));
         const mIds = [...new Set(kat.map(k => k.musteri_id).filter(Boolean))];
         const mus = {};
         for (let i = 0; i < mIds.length; i += 200) {
@@ -4184,7 +4287,7 @@ if (typeof window !== 'undefined') window.UmreFinans = UmreFinans;
         const yolcular = kat.map(k => {
           const m = mus[k.musteri_id] || {}; const a = ayir(m.ad);
           return { id: String(k.id), grupId: k.kafile_id, ad: a.ad || '(müşteri kaydı yok)', soyad: a.soyad, telefon: metin(m.telefon), dogum: tarih(m.dogum_tarihi),
-            tc: '', pasaport: '', pasaportGecerlilik: '', uyruk: '', birlikte: k.veli_id ? katAd[k.veli_id] || '' : '', aciklama: '', musteriId: k.musteri_id || '' };
+            tc: '', pasaport: '', pasaportGecerlilik: '', uyruk: '', birlikte: k.veli_id ? katAd[k.veli_id] || '' : '', aciklama: '', musteriId: k.musteri_id || '', odaAdmin: adminOda(k.odalar) };
         });
         const oteller = []; const gor = new Set();
         kafile.forEach(g => (Array.isArray(g.oteller) ? g.oteller : []).forEach(h => {
