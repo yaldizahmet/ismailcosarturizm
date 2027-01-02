@@ -706,6 +706,23 @@ with sync_playwright() as p:
     ap.evaluate("window.__islem = []"); ap.get_by_role('button', name=re.compile('Kaydet')).click(); ap.wait_for_timeout(400)
     g = [i for i in ap.evaluate('window.__islem') if i['tur'] == 'update' and i['tablo'] == 'kafileler']
     kontrol(len(g) == 1 and len(g[0]['veri']['program']) == 3 and not errs, 'Transfer listesi: kaydedilince program gruba yazılıyor', errs)
+    # başka gruptan program al: tarihler gidiş tarihine göre kaydırılır, aynı satır tekrar eklenmez, kendi grubu listede yok
+    ap.evaluate("""window.__DB.kafileler.push({ id: 'k8', kod: 'EKIM-CCCCC', ad: 'Ekim Umre', aktif: false, tur_turu: 'umre', baslangic: '2026-10-01', bitis: '2026-10-14', oteller: [],
+      program: [{ tarih: '2026-10-02', saat: '09:00', baslik: 'Umre ibadeti', yer: 'Otel lobisi', konum: '' }, { tarih: '2026-10-05', saat: '', baslik: 'Taif ziyareti', yer: '', konum: '' }] });
+      kafileDuzenle('k9')"""); ap.wait_for_timeout(500)
+    ap.locator('summary', has_text='Başka gruptan').click(); ap.wait_for_timeout(500)
+    secenek = ap.eval_on_selector_all('#k_program_kaynak option', 'os => os.map(o => o.value)')
+    kontrol(secenek == ['', 'k8'], 'Başka gruptan program: kaynak listesinde programı olan diğer grup var, grubun kendisi yok', secenek)
+    once = ap.locator('#k_program .prog-satir').count()
+    ap.select_option('#k_program_kaynak', 'k8'); ap.get_by_role('button', name=re.compile('Programı kopyala')).click(); ap.wait_for_timeout(200)
+    satir = [(s.locator('.p_tarih').input_value(), s.locator('.p_saat').input_value(), s.locator('.p_baslik').input_value(), s.locator('.p_yer').input_value()) for s in ap.locator('#k_program .prog-satir').all()][once:]
+    kontrol(satir == [('2026-11-06', '09:00', 'Umre ibadeti', 'Otel lobisi'), ('2026-11-09', '', 'Taif ziyareti', '')], 'Başka gruptan program: tarihler gidiş farkı (+35 gün) kadar kaydırılıp ekleniyor', satir)
+    ap.get_by_role('button', name=re.compile('Programı kopyala')).click(); ap.wait_for_timeout(200)
+    kontrol(ap.locator('#k_program .prog-satir').count() == once + 2, 'Başka gruptan program: ikinci kez basınca aynı satırlar tekrar eklenmiyor')
+    ap.evaluate("window.__islem = []"); ap.get_by_role('button', name=re.compile('Kaydet')).click(); ap.wait_for_timeout(400)
+    g = [i for i in ap.evaluate('window.__islem') if i['tur'] == 'update' and i['tablo'] == 'kafileler']
+    k8 = ap.evaluate("window.__DB.kafileler.find(k => k.id === 'k8').program.length")
+    kontrol(len(g) == 1 and len(g[0]['veri']['program']) == once + 2 and k8 == 2 and not errs, 'Başka gruptan program: kaydedince bu gruba yazılıyor, kaynak grup değişmiyor', errs)
     ap.close()
 
     # ── Doğum günleri: ana sayfa kartı + tur sırasında 🎂 ──

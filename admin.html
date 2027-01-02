@@ -956,6 +956,32 @@ function programYapistir() {
   kutu.value = '';
   toast(`✅ ${yeni.length} satır programa eklendi; kontrol edip Kaydet'e basın`, 'success');
 }
+// Başka gruptan program: kaynak grubun programı, gidiş tarihleri arasındaki gün farkı kadar kaydırılarak eklenir
+let PROGRAM_KAYNAKLARI = [];
+async function programKaynakYukle() {
+  const s = document.getElementById('k_program_kaynak'); if (!s || s.dataset.yuklendi) return;
+  const { data, error } = await sb.from('kafileler').select('id,kod,ad,baslangic,program').order('baslangic', { ascending: false }).limit(100);
+  if (error) { s.innerHTML = '<option value="">Gruplar alınamadı</option>'; return; }
+  const buId = s.dataset.grup || '';
+  PROGRAM_KAYNAKLARI = (data || []).filter(k => Array.isArray(k.program) && k.program.length && k.baslangic && k.id !== buId);
+  s.innerHTML = PROGRAM_KAYNAKLARI.length ? '<option value="">— Kaynak grup seçin —</option>' + PROGRAM_KAYNAKLARI.map(k => `<option value="${esc(k.id)}">${esc(k.kod || '')} – ${esc(k.ad || '')} (${esc(k.baslangic)}, ${k.program.length} satır)</option>`).join('') : '<option value="">Programı olan başka grup yok</option>';
+  s.dataset.yuklendi = '1';
+}
+function programGruptanAl() {
+  const kaynak = PROGRAM_KAYNAKLARI.find(k => k.id === document.getElementById('k_program_kaynak').value);
+  if (!kaynak) { toast('❌ Önce kaynak grubu seçin', 'error'); return; }
+  const bas = document.getElementById('k_baslangic').value; if (!bas) { toast('❌ Önce bu grubun gidiş tarihini girin', 'error'); return; }
+  const fark = Math.round((Date.parse(bas + 'T12:00:00Z') - Date.parse(kaynak.baslangic + 'T12:00:00Z')) / 86400000);
+  const kay = t => { if (!t || !/^\d{4}-\d{2}-\d{2}$/.test(t)) return t || ''; const d = new Date(Date.parse(t + 'T12:00:00Z') + fark * 86400000); return d.toISOString().slice(0, 10); };
+  const k = document.getElementById('k_program');
+  k.querySelectorAll('.prog-satir').forEach(sr => { if (!sr.querySelector('.p_baslik').value.trim()) sr.remove(); });
+  const var_ = new Set([...k.querySelectorAll('.prog-satir')].map(sr => [sr.querySelector('.p_tarih').value, sr.querySelector('.p_saat').value, sr.querySelector('.p_baslik').value.trim()].join('|')));
+  const yeni = kaynak.program.map(p => ({ tarih: kay(p.tarih), saat: p.saat || '', baslik: p.baslik || '', yer: p.yer || '', konum: p.konum || '' }))
+    .filter(p => p.baslik && !var_.has([p.tarih, p.saat, p.baslik.trim()].join('|')));
+  if (!yeni.length) { toast('ℹ️ Eklenecek yeni satır yok (hepsi zaten programda)', 'success'); return; }
+  k.insertAdjacentHTML('beforeend', yeni.map(programSatiri).join(''));
+  toast(`✅ ${yeni.length} satır eklendi (${fark >= 0 ? '+' : ''}${fark} gün kaydırıldı); kontrol edip Kaydet'e basın`, 'success');
+}
 function programSatirEkle() {
   const kutu = document.getElementById('k_program');
   const son = kutu.querySelector('.prog-satir:last-child');
@@ -1130,6 +1156,11 @@ function kafileFormu(k) {
       <p style="font-size:12px;color:#666;margin-bottom:10px">Her satır bir etkinlik. Uygulamada tarihe ve saate göre sıralanır; “Bugün” ekranında o günün satırları görünür.</p>
       <div id="k_program">${(k.program || []).map(programSatiri).join('')}</div>
       <button type="button" class="btn btn-navy" onclick="programSatirEkle()">➕ Satır ekle</button>
+      <details style="margin-top:14px" ontoggle="if (this.open) programKaynakYukle()"><summary style="cursor:pointer;font-weight:600;font-size:13.5px">📅 Başka gruptan program al</summary>
+        <p style="font-size:12.5px;color:#666;margin:8px 0;line-height:1.6">Daha önceki bir grubun programı bu gruba kopyalanır; tarihler bu grubun gidiş tarihine göre kaydırılır (kaynak grubun 1. günü → bu grubun 1. günü). Aynı tarih, saat ve başlıktaki satır tekrar eklenmez. Kaynak grup değişmez.</p>
+        <select id="k_program_kaynak" data-grup="${yeni ? '' : esc(k.id)}" style="width:100%;padding:9px 12px;border:1.5px solid #ddd;border-radius:6px;font:inherit;font-size:13px"><option value="">Yükleniyor…</option></select>
+        <button type="button" class="btn btn-gold" style="margin-top:8px" onclick="programGruptanAl()">➕ Programı kopyala</button>
+      </details>
       <details style="margin-top:14px"><summary style="cursor:pointer;font-weight:600;font-size:13.5px">📋 Transfer / program listesini Excel'den yapıştır</summary>
         <p style="font-size:12.5px;color:#666;margin:8px 0;line-height:1.6">Transfer listesini (ör. “BUS · MAKKAH · MAZARAT · 07.11.2026 · 08:00”) olduğu gibi kopyalayıp yapıştırın. Tarih ve saati olan her satır programa eklenir: son yer etkinlik, ondan önceki yer buluşma yeri olur. Eklenen satırları kontrol edip <b>Kaydet</b>'e basın.</p>
         <textarea id="k_program_yapistir" rows="5" style="width:100%;padding:9px 12px;border:1.5px solid #ddd;border-radius:6px;font:inherit;font-size:13px"></textarea>

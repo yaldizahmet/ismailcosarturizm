@@ -198,7 +198,8 @@ function programBolumu(g) {
   const l = DB().programlar.filter(x => x.grupId === g.id).slice().sort((a, b) => (a.tarih + (a.saat || '')).localeCompare(b.tarih + (b.saat || '')));
   const y = Yetki.var('maliyet_giris');
   const pAd = x => !(x.paketler || []).length ? 'Tüm paketler' : x.paketler.map(id => (paketBul(id) || {}).ad || '?').join(', ');
-  return `<div class="arac">${y ? '<button class="btn" data-act="programYeni">Program satırı ekle</button><button class="btn ik" data-act="hazirProgramSec">Hazır program seç</button>' + (l.some(aktif) ? '<button class="btn ik" data-act="programSablonKaydet">Programı şablon olarak kaydet</button>' : '') : ''}<span class="not">Ortak satırı bir kez girin, hangi paketlere ait olduğunu işaretleyin. Misafir kişisel bağlantısıyla yalnız kendi paketinin programını görür. Admin panelindeki mevcut grup programı değişmez ve herkese görünmeye devam eder.</span></div>` +
+  // Grubun ortak programı tek yerden girilir: Admin › Grup düzenle › Gün gün program (başka gruptan kopyalanabilir). Burada yalnız belirli paketlere özel satırlar.
+  return `<div class="arac">${y && ps.length > 1 ? '<button class="btn" data-act="programYeni">Pakete özel satır ekle</button>' : ''}<span class="not">Grubun programı <b>Admin › Gruplar › Grup düzenle › Gün gün program</b> bölümünden girilir (“Başka gruptan program al” ile önceki gruptan kopyalanır) ve misafire oradan gösterilir. ${ps.length > 1 ? 'Burada yalnız belirli paketlere özel satırlar (ör. yalnız 14 günlüklerin Taif gezisi) eklenir; misafir kişisel bağlantısıyla yalnız kendi paketinin satırlarını görür.' : 'Grupta birden çok paket olunca burada pakete özel satır eklenebilir.'}</span></div>` +
     tablo([{ b: 'Tarih' }, { b: 'Saat' }, { b: 'Program' }, { b: 'Yer' }, { b: 'Paketler' }, { b: '' }],
       l.map(x => ({ cls: x.durum === 'iptal' ? 'iptal' : '', h: [fdate(x.tarih), esc(x.saat || ''), esc(x.baslik) + (x.aciklama ? `<div class="not">${esc(x.aciklama)}</div>` : '') + (x.durum === 'iptal' ? `<div class="not">İptal: ${esc(x.iptalNedeni || '')}</div>` : ''), esc(x.yer || '') + (x.konum ? ` <a class="btn lnk" href="${esc(x.konum)}" target="_blank" rel="noopener">konum</a>` : ''), `<span class="not">${esc(pAd(x))}</span>`,
         y && x.durum !== 'iptal' ? `<button class="btn lnk" data-act="programDuzenle" data-id="${x.id}">Düzenle</button><button class="btn lnk kr" data-act="kayitIptal" data-t="programlar" data-id="${x.id}">İptal</button>` : ''] })), { kart: true, bos: ps.length ? 'Program satırı yok. “Program satırı ekle” ile ya da Grup Excel’inin “Gün Gün Program” sayfasıyla girin.' : 'Önce paket tanımlayın.' });
@@ -208,11 +209,12 @@ function programAc(x, g) {
   pencere(x ? 'Program satırı düzenle' : 'Yeni program satırı', `<div class="ff">${alan('Tarih', tarihGiris('tarih', x && x.tarih))}${alan('Saat', `<input type="time" name="saat" value="${esc((x && x.saat) || '')}">`)}
     ${alan('Program', giris('baslik', x && x.baslik, 'placeholder="ör. Taif ziyareti"'), 'gen')}${alan('Yer', giris('yer', x && x.yer))}${alan('Konum bağlantısı', giris('konum', x && x.konum, 'placeholder="https://maps…"'))}
     ${alan('Açıklama', `<textarea name="aciklama" rows="2">${esc((x && x.aciklama) || '')}</textarea>`, 'gen')}
-    <div class="gen"><b style="font-size:13px">Hangi paketler</b> <span class="not">(hiçbiri işaretli değilse tüm paketler)</span><div>${ps.map(p => `<label style="margin-right:14px;white-space:nowrap"><input type="checkbox" name="paketler" data-liste="1" value="${p.id}" ${x && (x.paketler || []).includes(p.id) ? 'checked' : ''}> ${esc(p.ad)}</label>`).join('')}</div></div></div>`, {
+    <div class="gen"><b style="font-size:13px">Hangi paketler</b> <span class="not">(bütün paketlere ait satır Admin’deki grup programına girilir)</span><div>${ps.map(p => `<label style="margin-right:14px;white-space:nowrap"><input type="checkbox" name="paketler" data-liste="1" value="${p.id}" ${x && (x.paketler || []).includes(p.id) ? 'checked' : ''}> ${esc(p.ad)}</label>`).join('')}</div></div></div>`, {
     kaydetYazi: 'Kaydet', kaydet: el => {
       Yetki.iste('maliyet_giris');
       const v = oku(el); const H = [];
-      if (!v.tarih) H.push('Tarih girilmemiş'); if (!adDuzelt(v.baslik)) H.push('Program başlığı girilmemiş'); if (v.saat && saatOku(v.saat) === null) H.push('Saat SS:DD olmalı');
+      if (!v.tarih) H.push('Tarih girilmemiş'); if (!adDuzelt(v.baslik)) H.push('Program başlığı girilmemiş');
+      if (!x && (!(v.paketler || []).length || (v.paketler || []).length >= ps.length)) H.push('Bütün paketlere ait satırı Admin › Grup düzenle › Gün gün program bölümüne girin; burada yalnız belirli paketlere özel satır eklenir'); if (v.saat && saatOku(v.saat) === null) H.push('Saat SS:DD olmalı');
       if (H.length) { pMesaj(el, H); return false; }
       const pk = (v.paketler || []).length === ps.length ? [] : (v.paketler || []);
       const r = x || { id: 'prg-' + uid(), grupId: g.id, durum: 'aktif' };
