@@ -181,11 +181,23 @@ ACT.grupKapat = () => { ST.grupId = ''; ciz(); };
 
 /* Ana sistemdeki her yolcu için finans katılım kaydını kendiliğinden oluşturur (ikinci kez veri girişi yok).
    Benzersizlik: yolcuId + grupId. Var olan kayıt değiştirilmez. */
+/* Ana yönetimde gruptan çıkarılmış yolcunun finans kaydı (grup finansa yüklenmiş, yolcu artık o grupta yok) */
+function gruptanCikanlar(db) {
+  const gs = new Set((db.host.gruplar || []).map(g => g.id)); const ys = new Set((db.host.yolcular || []).map(y => y.id + '|' + y.grupId));
+  return (db.katilim || []).filter(k => aktif(k) && gs.has(k.grupId) && !ys.has(k.yolcuId + '|' + k.grupId));
+}
+const tahsilatiVar = (db, k) => (db.tahsilatlar || []).some(t => t.katilimId === k.id && aktif(t));
 function anaSistemleEsitle(kaydetme) {
-  const db = DB(); const var_ = new Set(db.katilim.map(k => k.yolcuId + '|' + k.grupId)); let n = 0;
+  const db = DB(); let n = 0;
+  // gruptan çıkarılan yolcu: tahsilatı yoksa finans kaydı kendiliğinden iptal (tahsilatı varsa Eksikler'de karar beklenir)
+  let iptal = 0; const u = (Store.kullanici && Store.kullanici()) || {};
+  gruptanCikanlar(db).filter(k => !tahsilatiVar(db, k)).forEach(k => { Object.assign(k, { durum: 'iptal', iptalNedeni: 'Ana yönetimde gruptan çıkarıldı (otomatik)', iptalTarihi: new Date().toISOString(), iptalEden: u.id || '', iptalKaynak: 'admin' }); iptal++; });
+  // otomatik iptal edilen yolcu gruba yeniden eklenirse yeni kayıt açılır (iptal geri alınamaz)
+  const var_ = new Set(db.katilim.filter(k => !(k.durum === 'iptal' && k.iptalKaynak === 'admin')).map(k => k.yolcuId + '|' + k.grupId));
   (db.host.yolcular || []).forEach(y => { if (!y.grupId || var_.has(y.id + '|' + y.grupId)) return; const g = (db.host.gruplar || []).find(x => x.id === y.grupId) || {}; db.katilim.push({ id: 'kat-' + uid(), sirketId: g.sirketId || '', yolcuId: y.id, grupId: y.grupId, paketId: '', tip: 'yetiskin', satis: null, satisPb: 'USD', kur: Kur.goruntu(), mekke: {}, medine: {}, yemek: {}, hizmetDisi: {}, ozelFiyat: {}, durum: 'aktif', not: '' }); var_.add(y.id + '|' + y.grupId); n++; });
   if (n) { adminOdaEsitle(db); biletUcusEsitle(db); }  // yeni yolcunun oda tipi ve uçuşu da ana yönetimden
-  if (n && !kaydetme) Store.kaydet('Ana sistemden otomatik eşitleme: ' + n + ' yolcu');
+  if ((n || iptal) && !kaydetme) Store.kaydet('Ana sistemden otomatik eşitleme: ' + [n ? n + ' yeni yolcu' : '', iptal ? iptal + ' yolcu gruptan çıkarıldığı için iptal' : ''].filter(Boolean).join(', '));
+  n += iptal;
   return n;
 }
 /* Satış bedeli boşsa paketin yolcu tipine göre satış bedeli yazılır (dolu satış bedeli değişmez) */

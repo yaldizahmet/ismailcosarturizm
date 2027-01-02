@@ -20,6 +20,7 @@ function eksikListesi(R, grupAdiYaz) {
     Object.values(G.kalemler).filter(r => r.durum === 'eksik').forEach(r => l.push(`<button class="eks" data-act="eksikAc" data-g="${gid}" data-m="${esc(r.m.id)}">${esc(on + pAd(r.m.paketler) + ' → ' + r.m.ad)}: fiyat girilmemiş <b>›</b></button>`));
     if (!(DB().paketler || []).some(p => p.grupId === x.grup.id && aktif(p)) && ST.grupId) l.push(`<button class="eks" data-act="${Yetki.var('maliyet_giris') && hazirPaketler().length ? 'hazirdanEkle' : 'bolum'}" data-b="paket">Bu grupta paket tanımlanmamış – hazır paketlerden seçin <b>›</b></button>`);
     if (Store.anaSistem.sirketFinansta && !x.grup.sirketId) l.push(`<button class="eks" data-act="grupAc" data-id="${gid}">${esc(on)}Grubun şirketi seçilmemiş (tahsilat ve ödeme için gerekli) – grup ekranının üstünden seçin <b>›</b></button>`);
+    gruptanCikanlar(DB()).filter(k => k.grupId === x.grup.id).forEach(k => l.push(`<button class="eks" data-act="kartAc" data-id="${esc(k.id)}">${esc(on)}${esc(yolcuBul(k.yolcuId).ad ? kisiAd(k) : 'Yolcu kaydı ' + k.yolcuId)}: ana yönetimde gruptan çıkarılmış ama tahsilatı var – iade/aktarım kararı verip yolcu kartından iptal edin <b>›</b></button>`));
     const paketsiz = (DB().katilim || []).filter(k => k.grupId === x.grup.id && aktif(k) && !k.paketId).length;
     if (paketsiz) l.push(`<button class="eks" data-act="grupAc" data-id="${gid}" data-b="yolcu">${esc(on)}${paketsiz} yolcunun paketi seçilmemiş <b>›</b></button>`);
     if (G.satisEksik) l.push(`<button class="eks" data-act="grupAc" data-id="${gid}" data-b="yolcu">${esc(on)}${G.satisEksik} yolcunun satış bedeli girilmemiş <b>›</b></button>`);
@@ -141,7 +142,8 @@ ACT.odaFarkUygula = d => {
 /* Grupta tek paket varsa paketi seçilmemiş yolculara atamayı önerir (birden çok pakette kişi kartı / toplu atama) */
 function paketOneriKutusu(g) {
   const ps = (DB().paketler || []).filter(p => p.grupId === g.id && aktif(p)); if (ps.length !== 1) return '';
-  const ks = (DB().katilim || []).filter(k => k.grupId === g.id && aktif(k) && !k.paketId); if (!ks.length) return '';
+  const cik = new Set(gruptanCikanlar(DB()).map(k => k.id));
+  const ks = (DB().katilim || []).filter(k => k.grupId === g.id && aktif(k) && !k.paketId && !cik.has(k.id)); if (!ks.length) return '';
   if (!Yetki.var('satis_giris') && !Yetki.var('maliyet_giris')) return '';
   return `<div class="uyari oneri">${ks.length} yolcunun paketi seçilmemiş. Gruptaki tek paket <b>${esc(ps[0].ad)}</b>; hepsine atansın mı?
     <button class="btn" data-act="paketOneriUygula" data-g="${esc(g.id)}" data-p="${esc(ps[0].id)}">Evet, ${ks.length} yolcuya ata</button>
@@ -150,7 +152,8 @@ function paketOneriKutusu(g) {
 ACT.paketOneriUygula = d => {
   if (!Yetki.var('satis_giris')) Yetki.iste('maliyet_giris');
   const p = paketBul(d.p); if (!p || !aktif(p) || p.grupId !== d.g) throw new Error('Paket bulunamadı');
-  const ks = (DB().katilim || []).filter(k => k.grupId === d.g && aktif(k) && !k.paketId); if (!ks.length) return;
+  const cik = new Set(gruptanCikanlar(DB()).map(k => k.id));
+  const ks = (DB().katilim || []).filter(k => k.grupId === d.g && aktif(k) && !k.paketId && !cik.has(k.id)); if (!ks.length) return;
   ks.forEach(k => { k.paketId = p.id; paketSatisUygula(k); });
   Store.kaydet(`Paket atandı (öneri onaylandı): ${p.ad} – ${ks.length} yolcu`); bildir(`${ks.length} yolcuya “${p.ad}” atandı`); ciz();
 };

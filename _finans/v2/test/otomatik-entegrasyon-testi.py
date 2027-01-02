@@ -38,9 +38,14 @@ BAS = {'rol': 'yonetici', 'sira': 100, 'tablolar': {
     # doğum: m1 yetişkin, m3 çocuk (6 yaş), m6 bebek (1 yaş), m7 çocuk ama finansta elle yetişkin seçilmiş
     'musteriler': [{'id': f'm{i}', 'ad': f'Deneme Kişi{i}', 'telefon': f'0555 000 00 0{i}', 'dogum_tarihi': {1: '1970-03-03', 3: '2020-05-01', 6: '2025-06-01', 7: '2019-02-02'}.get(i), 'ileti_izni': False} for i in range(1, 9)],
     'finans_belge': [{'id': 3, 'veri': {'sirketler': SIRKET, 'paketler': [PAKET], 'hazirPaketler': [HAZIR],
+                                        'hesaplar': [{'id': 'h1', 'sirketId': 'ICT', 'ad': 'Kasa', 'tur': 'kasa', 'pb': 'USD', 'acilis': 0, 'durum': 'aktif'}],
+                                        'tahsilatlar': [{'id': 't1', 'katilimId': 'kat-98', 'grupId': 'k-subat', 'hesapId': 'h1', 'tutar': 500, 'pb': 'USD', 'tarih': '2026-12-20', 'tur': 'tahsilat', 'durum': 'aktif'}],
                                         # m2: finansta elle seçilmiş oda (ana yönetimden farklı) → korunmalı
                                         'katilim': [{'id': 'kat-2', 'yolcuId': '2', 'grupId': 'k-ocak', 'paketId': '', 'tip': 'yetiskin', 'mekke': {'oda': 'dort'}, 'medine': {'oda': 'dort'}, 'durum': 'aktif'},
                                                     # m5: finansta elle girilmiş, ana yönetimdekiyle aynı (3'lü) → bağlanmalı
+                                                    # ana yönetimde gruptan çıkarılmış yolcular: 99 tahsilatsız (otomatik iptal), 98 tahsilatlı (karar bekler)
+                                                    {'id': 'kat-99', 'yolcuId': '99', 'grupId': 'k-ocak', 'paketId': '', 'tip': 'yetiskin', 'durum': 'aktif'},
+                                                    {'id': 'kat-98', 'yolcuId': '98', 'grupId': 'k-subat', 'paketId': '', 'tip': 'yetiskin', 'satis': 2100, 'satisKaynak': 'elle', 'durum': 'aktif'},
                                                     {'id': 'kat-7', 'yolcuId': '7', 'grupId': 'k-ocak', 'paketId': '', 'tip': 'yetiskin', 'tipKaynak': 'elle', 'durum': 'aktif'},
                                                     {'id': 'kat-5', 'yolcuId': '5', 'grupId': 'k-subat', 'paketId': '', 'tip': 'yetiskin', 'mekke': {'oda': 'uc', 'no': '7'}, 'medine': {'oda': 'uc'}, 'durum': 'aktif'}]}, 'surum': 1},
                      {'id': 4, 'veri': {'sirketler': SIRKET}, 'surum': 1}],
@@ -70,6 +75,10 @@ async def main():
             T('Finansta elle seçilen oda tipi korunuyor (ana yönetimde 3’lü, finansta 4’lü)', r[1] and r[1]['m'] == 'dort' and r[1]['mk'] == '', r[1])
             T('Oda yerleşimi olmayan yolcuda oda tipi boş kalıyor', r[2] and r[2]['m'] == '', r[2])
             T('Yeni oluşan katılım kaydına da oda tipi geldi (Şubat grubu)', r[3] and r[3]['m'] == 'iki', r[3])
+            r = await db("return ['99','98'].map(y=>{const k=d.katilim.find(k=>k.yolcuId===y); return [k.durum||'aktif', k.iptalKaynak||'', k.iptalNedeni||'']})")
+            T('Gruptan çıkarılan, tahsilatı olmayan yolcu finansta otomatik iptal', r[0][:2] == ['iptal', 'admin'] and 'gruptan çıkarıldı' in r[0][2], r[0])
+            T('Gruptan çıkarılan ama tahsilatı olan yolcu iptal edilmedi', r[1][0] == 'aktif', r[1])
+            T('Genel Durum: tahsilatlı çıkarılan yolcu için karar uyarısı', 'gruptan çıkarılmış ama tahsilatı var' in await metin())
             r5 = await kat('5')
             T('Finansta ana yönetimdekiyle aynı girilmiş oda bağlandı (oda no korunur)', r5['m'] == 'uc' and r5['mk'] == 'admin' and await db("return d.katilim.find(k=>k.yolcuId==='5').mekke.no") == '7', r5)
             # ---------- 3) Şirket önerisi: Genel Durum (toplu) ----------
@@ -154,6 +163,11 @@ async def main():
             await c('[data-act="odaFarkUygula"]', 600)
             r = await kat('2')
             T('Onaylanınca oda yerleşimine göre düzeldi ve bağlandı', r['m'] == 'iki' and r['mk'] == 'admin' and await pg.locator('[data-act="odaFarkUygula"]').count() == 0, r)
+            # gruptan çıkarılan yolcu yeniden eklenince yeni finans kaydı açılır (iptal geri alınamaz)
+            await pg.evaluate("window.__mock.tablolar.kafile_katilimcilar.push({id: 99, kafile_id: 'k-ocak', musteri_id: 'm1', odalar: {Mekke:{no:'5',tip:'2 kişilik'}}, veli_id: null})")
+            await pg.evaluate("UmreFinans.yenile ? UmreFinans.yenile() : UmreFinans.Store.anaSistemYenile()"); await pg.wait_for_timeout(700)
+            r = await db("return d.katilim.filter(k=>k.yolcuId==='99').map(k=>[k.durum||'aktif', (k.mekke||{}).oda||''])")
+            T('Yeniden eklenen yolcuya yeni kayıt açıldı (eski iptal kaldı), oda tipi geldi', sorted(map(tuple, r)) == [('aktif', 'iki'), ('iptal', '')], r)
             # ---------- sunucu ----------
             m = await pg.evaluate('window.__mock')
             V = [x for x in m['tablolar']['finans_belge'] if x['id'] == 3][0]['veri']
