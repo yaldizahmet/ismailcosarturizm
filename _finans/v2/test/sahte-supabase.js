@@ -44,7 +44,8 @@
     kafile_katilimcilar: 'id,kafile_id,musteri_id,odalar,olusturma,erisim,veli_id,kullanici_adi,sifre,ekleyebilir,son_giris',
     musteriler: 'id,ad,telefon,dogum_tarihi,ileti_izni,ileti_izni_tarih,olusturma',
     finans_belge: 'id,veri,surum,guncelleyen,guncellendi',
-    finans_islem_gecmisi: 'id,zaman,kullanici,kullanici_eposta,kayit,belge'
+    finans_islem_gecmisi: 'id,zaman,kullanici,kullanici_eposta,kayit,belge',
+    kafile_biletler: 'id,katilimci_id,tur,baslik,tarih,saat,qr,resim,olusturma,etkinlik'
   };
   const sutunYok = (t, l) => { const s = SUTUNLAR[t]; if (!s) return null; const v = s.split(','); return l.map(x => x.trim()).filter(x => x && x !== '*' && !v.includes(x))[0] || null; };
   class Sorgu {

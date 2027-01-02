@@ -133,11 +133,19 @@
           if (error) throw new Error('Müşteri bilgileri alınamadı: ' + error.message);
           (data || []).forEach(m => { mus[m.id] = m; });
         }
+        // Uçak biletleri (admin › rezervasyon PDF'i): yalnız uçuş no, güzergah, tarih ve saat alınır; PNR ve bilet no alınmaz
+        const ucus = {}; const kIds = kat.map(k => k.id);
+        for (let i = 0; i < kIds.length; i += 200) {
+          const { data, error } = await sb.from('kafile_biletler').select('katilimci_id,tur,baslik,tarih,saat').eq('tur', 'ucak').in('katilimci_id', kIds.slice(i, i + 200));
+          if (error) break;  // bilet okunamazsa finans yine açılır; uçuş elle girilir
+          (data || []).forEach(b => { const par = metin(b.baslik).split('·').map(s => s.trim()); const no = /^[A-Z0-9]{2}\s?\d{1,4}[A-Z]?$/i.test(par[0] || '') ? par[0].replace(/\s+/g, '') : '';
+            (ucus[b.katilimci_id] = ucus[b.katilimci_id] || []).push({ no, guzergah: par.find(s => s.includes('→')) || '', tarih: tarih(b.tarih), saat: metin(b.saat).slice(0, 5) }); });
+        }
         const katAd = {}; kat.forEach(k => { katAd[k.id] = metin((mus[k.musteri_id] || {}).ad); });
         const yolcular = kat.map(k => {
           const m = mus[k.musteri_id] || {}; const a = ayir(m.ad);
           return { id: String(k.id), grupId: k.kafile_id, ad: a.ad || '(müşteri kaydı yok)', soyad: a.soyad, telefon: metin(m.telefon), dogum: tarih(m.dogum_tarihi),
-            tc: '', pasaport: '', pasaportGecerlilik: '', uyruk: '', birlikte: k.veli_id ? katAd[k.veli_id] || '' : '', aciklama: '', musteriId: k.musteri_id || '', odaAdmin: adminOda(k.odalar) };
+            tc: '', pasaport: '', pasaportGecerlilik: '', uyruk: '', birlikte: k.veli_id ? katAd[k.veli_id] || '' : '', aciklama: '', musteriId: k.musteri_id || '', odaAdmin: adminOda(k.odalar), ucuslar: (ucus[k.id] || []).filter(u => u.tarih).sort((a, b) => (a.tarih + a.saat).localeCompare(b.tarih + b.saat)) };
         });
         const oteller = []; const gor = new Set();
         kafile.forEach(g => (Array.isArray(g.oteller) ? g.oteller : []).forEach(h => {

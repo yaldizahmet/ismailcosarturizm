@@ -867,6 +867,44 @@ function adminOdaEsitle(db) {
   });
   return n;
 }
+/* Uçuş bilgisi ana yönetimdeki uçak biletlerinden (rezervasyon PDF'i): paketteki yolcuların çoğunluğunun gidiş ve dönüş uçuşu
+   paketin uçuşu olur (uçuş no, güzergah, tarih, kalkış saati). Pakette elle girilmiş uçuş (no/güzergah/saat) korunur; yalnız
+   tarih (tarih önerisinden) varsa biletle değiştirilir. Çoğunluktan farklı uçan yolcuya kişiye özel uçuş (k.ucus) yazılır;
+   elle/Excel ile girilmiş kişiye özel uçuş korunur. Kaynak işareti: p.ucusKaynak / k.ucusKaynak = 'bilet'. */
+function biletUcusEsitle(db) {
+  const yy = new Map((db.host.yolcular || []).map(y => [y.id + '|' + y.grupId, y]));
+  const anah = u => [u.no, u.guzergah, u.tarih, u.saat].join('|');
+  const ikiye = (ucuslar, g, p) => {   // yolcunun biletlerini gidiş/dönüş diye ayırır (grup tarihlerinin ortası)
+    const b = g.baslangic || p.gidis, s = g.bitis || p.donus; if (!ucuslar.length) return {};
+    if (!b || !s) return { gidis: ucuslar[0], donus: ucuslar.length > 1 ? ucuslar[ucuslar.length - 1] : null };
+    const orta = (d => { d.setUTCDate(d.getUTCDate() + Math.floor((gunFarki(b, s) || 0) / 2)); return d.toISOString().slice(0, 10); })(new Date(b + 'T12:00:00Z'));
+    return { gidis: ucuslar.find(u => u.tarih <= orta) || null, donus: ucuslar.slice().reverse().find(u => u.tarih > orta) || null };
+  };
+  let n = 0;
+  (db.paketler || []).filter(aktif).forEach(p => {
+    const g = (db.host.gruplar || []).find(x => x.id === p.grupId) || {};
+    const ks = (db.katilim || []).filter(k => aktif(k) && k.paketId === p.id).map(k => ({ k, u: ikiye(((yy.get(k.yolcuId + '|' + k.grupId) || {}).ucuslar) || [], g, p) }));
+    const cok = yon => { const say = {}; ks.forEach(x => { const u = x.u[yon]; if (u) say[anah(u)] = (say[anah(u)] || 0) + 1; }); const en = Object.entries(say).sort((a, b) => b[1] - a[1])[0]; return en ? ks.map(x => x.u[yon]).find(u => u && anah(u) === en[0]) : null; };
+    const C = { Gidis: cok('gidis'), Donus: cok('donus') }; if (!C.Gidis && !C.Donus) return;
+    const elle = ['Gidis', 'Donus'].some(y => p.ucusKaynak !== 'bilet' && (p['ucus' + y + 'No'] || p['ucus' + y + 'Guzergah'] || p['ucus' + y + 'Kalkis']));
+    if (!elle) {
+      let d = false;
+      ['Gidis', 'Donus'].forEach(y => { const u = C[y]; if (!u) return;
+        [['No', u.no], ['Guzergah', u.guzergah], ['Tarih', u.tarih], ['Kalkis', u.saat]].forEach(([f, v]) => { if (v && p['ucus' + y + f] !== v) { p['ucus' + y + f] = v; d = true; } }); });
+      if (p.ucusKaynak !== 'bilet') { p.ucusKaynak = 'bilet'; d = true; } if (d) n++;
+    }
+    // çoğunluktan farklı uçan yolcu: kişiye özel uçuş (paketin uçuşu biletten geldiyse)
+    if (p.ucusKaynak !== 'bilet') return;
+    ks.forEach(({ k, u }) => {
+      if (k.ucus && Object.keys(k.ucus).length && k.ucusKaynak !== 'bilet') return;
+      const oz = {}; [['Gidis', u.gidis], ['Donus', u.donus]].forEach(([y, x]) => { if (!x || !C[y] || anah(x) === anah(C[y])) return; oz[y + 'Tarih'] = x.tarih; if (x.saat) oz[y + 'Kalkis'] = x.saat; });
+      const onceki = JSON.stringify(k.ucus || {});
+      if (Object.keys(oz).length) { k.ucus = oz; k.ucusKaynak = 'bilet'; } else if (k.ucusKaynak === 'bilet') { delete k.ucus; delete k.ucusKaynak; }
+      if (JSON.stringify(k.ucus || {}) !== onceki) n++;
+    });
+  });
+  return n;
+}
 /* Ana sistemde olmayan oteli finansın otel listesine ekler */
 const OTEL_BILGI = ['adres', 'adresAr', 'telefon', 'harita', 'konum'];
 function finansOtelEkle(S, o, kaydetme) {
@@ -914,11 +952,13 @@ const Store = {
   },
   async anaSistemYenile() { this.hostHam = await this.anaSistem.yukle(); this.hostYenile(); },
   /* Ana sistem verisine finans tarafında tutulan tamamlayıcı bilgileri ekler (ana sisteme hiçbir şey yazılmaz). */
-  hostYenile() { this.db.host = hostBirlestir(this.hostHam, this.db, this.anaSistem); this.odaDegisen = adminOdaEsitle(this.db); },
+  hostYenile() { this.db.host = hostBirlestir(this.hostHam, this.db, this.anaSistem); this.odaDegisen = adminOdaEsitle(this.db); this.ucusDegisen = biletUcusEsitle(this.db); },
   kopya() { const o = {}; FIN_TABLOLAR.forEach(t => o[t] = JSON.parse(JSON.stringify(this.db[t]))); return o; },
   kullanici() { return (this.anaSistem && this.anaSistem.kullanici && this.anaSistem.kullanici()) || { id: 'bilinmiyor', ad: 'Bilinmeyen kullanıcı' }; },
   /* Değişiklikleri bulur, kuralları uygular, denetim izine yazar ve adaptöre gönderir. */
   kaydet(neden) {
+    // paket ataması ya da oda değişince ana yönetimden gelen uçuş bilgisi de güncel kalsın (ikisi de yalnız türetilmiş alanları yazar)
+    if (this.db.host) { try { biletUcusEsitle(this.db); } catch (e) { /* uçuş eşitlemesi kaydı engellemez */ } }
     const u = this.kullanici(); const zaman = new Date().toISOString();
     const degisiklikler = [];
     for (const t of FIN_TABLOLAR) {
@@ -1477,7 +1517,7 @@ ACT.grupKapat = () => { ST.grupId = ''; ciz(); };
 function anaSistemleEsitle(kaydetme) {
   const db = DB(); const var_ = new Set(db.katilim.map(k => k.yolcuId + '|' + k.grupId)); let n = 0;
   (db.host.yolcular || []).forEach(y => { if (!y.grupId || var_.has(y.id + '|' + y.grupId)) return; const g = (db.host.gruplar || []).find(x => x.id === y.grupId) || {}; db.katilim.push({ id: 'kat-' + uid(), sirketId: g.sirketId || '', yolcuId: y.id, grupId: y.grupId, paketId: '', tip: 'yetiskin', satis: null, satisPb: 'USD', kur: Kur.goruntu(), mekke: {}, medine: {}, yemek: {}, hizmetDisi: {}, ozelFiyat: {}, durum: 'aktif', not: '' }); var_.add(y.id + '|' + y.grupId); n++; });
-  if (n) adminOdaEsitle(db);  // yeni yolcunun oda tipi de ana yönetimdeki oda yerleşiminden
+  if (n) { adminOdaEsitle(db); biletUcusEsitle(db); }  // yeni yolcunun oda tipi ve uçuşu da ana yönetimden
   if (n && !kaydetme) Store.kaydet('Ana sistemden otomatik eşitleme: ' + n + ' yolcu');
   return n;
 }
@@ -4219,11 +4259,19 @@ if (typeof window !== 'undefined') window.UmreFinans = UmreFinans;
           if (error) throw new Error('Müşteri bilgileri alınamadı: ' + error.message);
           (data || []).forEach(m => { mus[m.id] = m; });
         }
+        // Uçak biletleri (admin › rezervasyon PDF'i): yalnız uçuş no, güzergah, tarih ve saat alınır; PNR ve bilet no alınmaz
+        const ucus = {}; const kIds = kat.map(k => k.id);
+        for (let i = 0; i < kIds.length; i += 200) {
+          const { data, error } = await sb.from('kafile_biletler').select('katilimci_id,tur,baslik,tarih,saat').eq('tur', 'ucak').in('katilimci_id', kIds.slice(i, i + 200));
+          if (error) break;  // bilet okunamazsa finans yine açılır; uçuş elle girilir
+          (data || []).forEach(b => { const par = metin(b.baslik).split('·').map(s => s.trim()); const no = /^[A-Z0-9]{2}\s?\d{1,4}[A-Z]?$/i.test(par[0] || '') ? par[0].replace(/\s+/g, '') : '';
+            (ucus[b.katilimci_id] = ucus[b.katilimci_id] || []).push({ no, guzergah: par.find(s => s.includes('→')) || '', tarih: tarih(b.tarih), saat: metin(b.saat).slice(0, 5) }); });
+        }
         const katAd = {}; kat.forEach(k => { katAd[k.id] = metin((mus[k.musteri_id] || {}).ad); });
         const yolcular = kat.map(k => {
           const m = mus[k.musteri_id] || {}; const a = ayir(m.ad);
           return { id: String(k.id), grupId: k.kafile_id, ad: a.ad || '(müşteri kaydı yok)', soyad: a.soyad, telefon: metin(m.telefon), dogum: tarih(m.dogum_tarihi),
-            tc: '', pasaport: '', pasaportGecerlilik: '', uyruk: '', birlikte: k.veli_id ? katAd[k.veli_id] || '' : '', aciklama: '', musteriId: k.musteri_id || '', odaAdmin: adminOda(k.odalar) };
+            tc: '', pasaport: '', pasaportGecerlilik: '', uyruk: '', birlikte: k.veli_id ? katAd[k.veli_id] || '' : '', aciklama: '', musteriId: k.musteri_id || '', odaAdmin: adminOda(k.odalar), ucuslar: (ucus[k.id] || []).filter(u => u.tarih).sort((a, b) => (a.tarih + a.saat).localeCompare(b.tarih + b.saat)) };
         });
         const oteller = []; const gor = new Set();
         kafile.forEach(g => (Array.isArray(g.oteller) ? g.oteller : []).forEach(h => {

@@ -184,7 +184,7 @@ ACT.grupKapat = () => { ST.grupId = ''; ciz(); };
 function anaSistemleEsitle(kaydetme) {
   const db = DB(); const var_ = new Set(db.katilim.map(k => k.yolcuId + '|' + k.grupId)); let n = 0;
   (db.host.yolcular || []).forEach(y => { if (!y.grupId || var_.has(y.id + '|' + y.grupId)) return; const g = (db.host.gruplar || []).find(x => x.id === y.grupId) || {}; db.katilim.push({ id: 'kat-' + uid(), sirketId: g.sirketId || '', yolcuId: y.id, grupId: y.grupId, paketId: '', tip: 'yetiskin', satis: null, satisPb: 'USD', kur: Kur.goruntu(), mekke: {}, medine: {}, yemek: {}, hizmetDisi: {}, ozelFiyat: {}, durum: 'aktif', not: '' }); var_.add(y.id + '|' + y.grupId); n++; });
-  if (n) adminOdaEsitle(db);  // yeni yolcunun oda tipi de ana yönetimdeki oda yerleşiminden
+  if (n) { adminOdaEsitle(db); biletUcusEsitle(db); }  // yeni yolcunun oda tipi ve uçuşu da ana yönetimden
   if (n && !kaydetme) Store.kaydet('Ana sistemden otomatik eşitleme: ' + n + ' yolcu');
   return n;
 }

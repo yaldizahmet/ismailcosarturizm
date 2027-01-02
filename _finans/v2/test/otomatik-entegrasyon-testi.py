@@ -27,9 +27,16 @@ BAS = {'rol': 'yonetici', 'sira': 100, 'tablolar': {
                             {'id': 4, 'kafile_id': 'k-subat', 'musteri_id': 'm4', 'odalar': oda('2 kişilik'), 'veli_id': None},
                             {'id': 5, 'kafile_id': 'k-subat', 'musteri_id': 'm5', 'odalar': oda('3 kişilik'), 'veli_id': None},
                             {'id': 6, 'kafile_id': 'k-ocak', 'musteri_id': 'm6', 'odalar': {}, 'veli_id': 1},
-                            {'id': 7, 'kafile_id': 'k-ocak', 'musteri_id': 'm7', 'odalar': {}, 'veli_id': 1}],
+                            {'id': 7, 'kafile_id': 'k-ocak', 'musteri_id': 'm7', 'odalar': {}, 'veli_id': 1},
+                            {'id': 8, 'kafile_id': 'k-subat', 'musteri_id': 'm8', 'odalar': oda('2 kişilik'), 'veli_id': None}],
+    # uçak biletleri (admin › rezervasyon PDF'i): 4 ve 8 aynı uçuşla döner, 5 farklı; vize bileti yok sayılmalı
+    'kafile_biletler': [{'id': 100 + i, 'katilimci_id': kid, 'tur': 'ucak', 'baslik': b, 'tarih': tr, 'saat': sa, 'qr': None, 'resim': None, 'etkinlik': None} for i, (kid, b, tr, sa) in enumerate([
+        (4, 'TK0092 · İstanbul → Medine · PNR ABC123 · Bilet 235-1111111111', '2027-02-05', '10:30'), (4, 'TK0093 · Cidde → İstanbul · PNR ABC123 · Bilet 235-1111111111', '2027-02-18', '14:00'),
+        (8, 'TK0092 · İstanbul → Medine · PNR ABC123 · Bilet 235-2222222222', '2027-02-05', '10:30'), (8, 'TK0093 · Cidde → İstanbul · PNR ABC123 · Bilet 235-2222222222', '2027-02-18', '14:00'),
+        (5, 'TK0092 · İstanbul → Medine · PNR ABC123 · Bilet 235-3333333333', '2027-02-05', '10:30'), (5, 'XY0100 · Cidde → Ankara · PNR QWE999 · Bilet 123-4444444444', '2027-02-19', '02:00')])]
+      + [{'id': 199, 'katilimci_id': 4, 'tur': 'vize', 'baslik': 'Vize', 'tarih': '2027-01-30', 'saat': None, 'qr': None, 'resim': None, 'etkinlik': None}],
     # doğum: m1 yetişkin, m3 çocuk (6 yaş), m6 bebek (1 yaş), m7 çocuk ama finansta elle yetişkin seçilmiş
-    'musteriler': [{'id': f'm{i}', 'ad': f'Deneme Kişi{i}', 'telefon': f'0555 000 00 0{i}', 'dogum_tarihi': {1: '1970-03-03', 3: '2020-05-01', 6: '2025-06-01', 7: '2019-02-02'}.get(i), 'ileti_izni': False} for i in range(1, 8)],
+    'musteriler': [{'id': f'm{i}', 'ad': f'Deneme Kişi{i}', 'telefon': f'0555 000 00 0{i}', 'dogum_tarihi': {1: '1970-03-03', 3: '2020-05-01', 6: '2025-06-01', 7: '2019-02-02'}.get(i), 'ileti_izni': False} for i in range(1, 9)],
     'finans_belge': [{'id': 3, 'veri': {'sirketler': SIRKET, 'paketler': [PAKET], 'hazirPaketler': [HAZIR],
                                         # m2: finansta elle seçilmiş oda (ana yönetimden farklı) → korunmalı
                                         'katilim': [{'id': 'kat-2', 'yolcuId': '2', 'grupId': 'k-ocak', 'paketId': '', 'tip': 'yetiskin', 'mekke': {'oda': 'dort'}, 'medine': {'oda': 'dort'}, 'durum': 'aktif'},
@@ -108,6 +115,16 @@ async def main():
             await c('[data-act="paketOneriUygula"]', 600)
             r = [await kat('4'), await kat('5')]
             T('Oda tipine göre satış: 2 kişilik 2.200, 3 kişilik yetişkin 2.000', [r[0]['s'], r[1]['s']] == [2200, 2000], r)
+            # ---------- 4b) Uçuş admin'deki uçak biletlerinden ----------
+            pu = await db("const p=d.paketler.find(p=>p.id==='paket-s'); return ['GidisNo','GidisGuzergah','GidisTarih','GidisKalkis','DonusNo','DonusGuzergah','DonusTarih','DonusKalkis'].map(f=>p['ucus'+f]||'').concat([p.ucusKaynak||''])")
+            T('Paketin uçuşu biletlerden (çoğunluk): TK0092 05.02 10:30 gidiş, TK0093 18.02 14:00 dönüş', pu == ['TK0092', 'İstanbul → Medine', '2027-02-05', '10:30', 'TK0093', 'Cidde → İstanbul', '2027-02-18', '14:00', 'bilet'], pu)
+            r = await db("return ['4','5','8'].map(y=>{const k=d.katilim.find(k=>k.yolcuId===y); return k.ucus||null})")
+            T('Farklı dönen yolcuya kişiye özel dönüş (19.02 02:00); diğerlerinde yok', r == [None, {'DonusTarih': '2027-02-19', 'DonusKalkis': '02:00'}, None], r)
+            V3 = json.dumps([x for x in (await pg.evaluate('window.__mock'))['tablolar']['finans_belge'] if x['id'] == 3][0]['veri'], ensure_ascii=False)
+            T('PNR ve bilet numarası finansa yazılmadı', 'ABC123' not in V3 and '1111111111' not in V3 and 'TK0092' in V3)
+            await db("const p=d.paketler.find(p=>p.id==='paket-s'); delete p.ucusKaynak; p.ucusGidisNo='ELLE1'; UmreFinans.Store.kaydet('elle uçuş'); return 1"); await pg.wait_for_timeout(400)
+            await pg.evaluate("UmreFinans.Store.anaSistemYenile()"); await pg.wait_for_timeout(500)
+            T('Pakette elle girilen uçuş korunuyor (bilet ezmiyor)', await db("return d.paketler.find(p=>p.id==='paket-s').ucusGidisNo") == 'ELLE1')
             # ---------- 1b) Yolcu kartı: ipucu ve değiştirmeden kaydedince kaynak korunur ----------
             await c('[data-act="bolum"][data-b="yolcu"]')
             kid = await db("return d.katilim.find(k=>k.yolcuId==='4').id")
