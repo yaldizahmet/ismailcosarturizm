@@ -58,7 +58,9 @@ async def main():
             T('Kaydedince oda satışı yeni biçime taşındı, eski alan kalktı; yolcu satışı değişmedi', r[0] is None and r[1] == {'2': 2200, '3': 2100} and r[3] == 2200, r)
             T('Eski şablon bağlantısı (sablonId) veride korunuyor', r[2] == 'psab-14', r)
             # ---------- 2) Hazır paket (Ümit Bey'in ekranı) + Medine'den başlama ----------
-            await c('[data-act="hazirAc"]', 500)
+            T('Paketler sekmesinde “Hazır paketleri düzenle” düğmesi var', await pg.locator('[data-act="hazirAc"]').count() == 1)
+            await c('[data-act="menu"][data-m="hazir"]', 500)
+            T('Finans ana menüsünde “Hazır Paketler” açılıyor', await pg.locator('[data-act="hazirYeni"]').count() == 1)
             await c('[data-act="hazirYeni"]')
             await pg.fill(f'{M} [name="ad"]', 'Medine önce 14 gün'); await pg.fill(f'{M} [name="sure"]', '14')
             await pg.fill(f'{M} [name="mekkeGece"]', '10'); await pg.fill(f'{M} [name="medineGece"]', '3'); await pg.select_option(f'{M} [name="ilkSehir"]', 'medine')

@@ -4,7 +4,7 @@
    Beş ana menü: Genel Durum, Yolcu Tahsilatları, Firma Ödemeleri, Kasa ve Banka, Raporlar.
    İç içe menü yok. Tanımlamalar (paket, otel, firma, hizmet, kur, hesap) ilgili işlem ekranlarının içindedir.
    ===================================================================== */
-const MENULER = [['genel', 'Genel Durum'], ['tahsilat', 'Yolcu Tahsilatları'], ['odeme', 'Firma Ödemeleri'], ['kasa', 'Kasa ve Banka'], ['rapor', 'Raporlar']];
+const MENULER = [['genel', 'Genel Durum'], ['hazir', 'Hazır Paketler'], ['tahsilat', 'Yolcu Tahsilatları'], ['odeme', 'Firma Ödemeleri'], ['kasa', 'Kasa ve Banka'], ['rapor', 'Raporlar']];
 const UI = { kok: null, gorunum: 'finans', ekranlar: {}, ACT: {}, ST: { menu: 'genel', grupId: '', sirketId: '', bolum: 'ozet', ara: '', paketId: '', durum: '', firmaId: '', kalem: '', hesapId: '', rapor: 'grup', bas: '', bit: '', secili: {} } };
 const DB = () => Store.db;
 const ST = UI.ST, ACT = UI.ACT;

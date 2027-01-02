@@ -875,7 +875,7 @@ async function renderKafileler() {
         '<p style="color:#666;font-size:14px">Size atanmış grup yok. Ofisten gruba atanmanızı isteyin.</p>') + '</div></div>';
     return;
   }
-  let html = '<div class="header"><h2>🧳 Gruplar</h2><div style="display:flex;gap:8px;flex-wrap:wrap">' + ((data || []).some(k => k.yarisma_konusu) ? '<button class="btn btn-navy" id="skorbordBtn" onclick="kafileYarisma()">🏆 Yarışma skorbordu</button>' : '') + (FINANS_YETKI ? '<a class="btn btn-navy" id="hazirPaketBtn" href="admin-finans-v2.html?ekran=hazir" style="text-decoration:none">📦 Hazır Paketler</a>' : '') + '<button class="btn btn-gold" onclick="kafileYeni()">➕ Yeni Grup</button></div></div>';
+  let html = '<div class="header"><h2>🧳 Gruplar</h2><div style="display:flex;gap:8px;flex-wrap:wrap">' + ((data || []).some(k => k.yarisma_konusu) ? '<button class="btn btn-navy" id="skorbordBtn" onclick="kafileYarisma()">🏆 Yarışma skorbordu</button>' : '') + '<a class="btn btn-navy finans-menu" id="hazirPaketBtn" href="admin-finans-v2.html?ekran=hazir" style="text-decoration:none;display:' + (FINANS_YETKI ? '' : 'none') + '">📦 Hazır Paketler</a>' + '<button class="btn btn-gold" onclick="kafileYeni()">➕ Yeni Grup</button></div></div>';
   html += '<details class="card bilgi-kutu"><summary>ℹ️ Misafirler uygulamaya nasıl girer?</summary><p>Misafirlerimiz <b>' + KAFILE_URL + '</b> adresinden grup koduyla girer. “Misafirlere linki gönder” düğmesi bağlantıyı WhatsApp’ta hazırlar; grubun WhatsApp grubuna gönderin. Pasif gruplar uygulamada görünmez.</p></details>';
   html += '<div class="card"><div class="tur-list">';
   if (!data || !data.length) html += '<p style="color:#666;font-size:14px">Henüz grup yok. “Yeni Grup” ile ekleyin.</p>';
